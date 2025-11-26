@@ -294,15 +294,15 @@ export default NearbyVetScreen;
 // =====================
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#fff" },
-  headerContainer: { backgroundColor: "#2c5f2d", paddingHorizontal: 20, paddingTop: 60, paddingBottom: 20 },
+  headerContainer: { backgroundColor: "#0745a7", paddingHorizontal: 20, paddingTop: 60, paddingBottom: 20 },
   header: { fontSize: 24, fontWeight: "bold", color: "#ffffff" },
   headerSubtitle: { color: "#d0e8d0", fontSize: 14, marginTop: 4 },
   listContainer: { padding: 10, backgroundColor: "#f9f9f9" },
   card: { backgroundColor: "#fff", padding: 12, borderRadius: 12, marginBottom: 10, elevation: 2 },
-  selectedCard: { backgroundColor: "#e8f5e8", borderColor: "#2c5f2d", borderWidth: 2 },  // More visible highlight
-  clinicName: { fontSize: 16, fontWeight: "600", color: "#2c5f2d" },
+  selectedCard: { backgroundColor: "#e8f5e8", borderColor: "#0745a7", borderWidth: 2 },  // More visible highlight
+  clinicName: { fontSize: 16, fontWeight: "600", color: "#0745a7" },
   address: { fontSize: 14, color: "#555", marginBottom: 8 },
-  mapButton: { flexDirection: "row", alignItems: "center", backgroundColor: "#2c5f2d", paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, alignSelf: "flex-start" },
+  mapButton: { flexDirection: "row", alignItems: "center", backgroundColor: "#0745a7", paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, alignSelf: "flex-start" },
   mapButtonText: { color: "#fff", marginLeft: 5 },
   loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
   loadingText: { marginTop: 10, fontSize: 16, color: "#555" },

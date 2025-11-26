@@ -1,7 +1,7 @@
 // firebaseConfig.ts
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { getFirestore, Timestamp } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 
 const firebaseConfig = {
@@ -26,14 +26,18 @@ export { app };
 // Optional: types for your data
 export type UserRole = 'admin' | 'pet_owner';
 
+// firebaseConfig.ts (updated UserProfile)
+
 export interface UserProfile {
-  id: string;
-  role: UserRole;
-  full_name: string;
-  phone_number?: string;
-  address?: string;
-  created_at: string;
-  updated_at: string;
+  firstName: string;         // matches sign-up field
+  lastName: string;          // matches sign-up field
+  role: 'admin' | 'pet_owner';
+  email: string;
+  phone: string;            // optional phone number
+  address: string;          // optional address
+  isVerified: boolean;       // matches your Firestore field
+  createdAt: Timestamp;         // ISO string or Timestamp
+  updatedAt?: Timestamp;        // optional for updates
 }
 
 export interface Pet {
@@ -78,11 +82,16 @@ export interface Announcement {
   updated_at: string;
 }
 
+export interface ModuleSection {
+  title: string;       // e.g., "Anti-Rabies Vaccination"
+  content: string;     // the details/bullets
+}
+
 export interface EducationalModule {
   id: string;
-  category: 'animal_health' | 'meat_control' | 'pounding';
-  title: string;
-  content: string;
+  category: 'animal_health';
+  title: string;       // e.g., "Animal Health Control & Management"
+  sections: ModuleSection[];   // NEW: array of sections
   image_url?: string;
   video_url?: string;
   order_index: number;

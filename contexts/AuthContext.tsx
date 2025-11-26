@@ -1,27 +1,28 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { User } from 'firebase/auth';
+import { User, sendEmailVerification } from 'firebase/auth';
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore'; // ⭐ added updateDoc
 import { auth, db } from '@/lib/firebaseConfig';
 
-// ✅ Define user profile structure
+// ---------------- User Profile Structure ----------------
 export interface UserProfile {
-  first_name: string;
-  last_name: string;
+  firstName: string;
+  lastName: string;  
   role: 'admin' | 'pet_owner';
   email: string;
-  phone_number?: string;
+  phone: string;
   address?: string;
   created_at: string;
   updated_at: string;
+  isVerified?: boolean; // ⭐ optional verification field
 }
 
-// ✅ Context type
+// ---------------- Context Type ----------------
 interface AuthContextType {
   user: User | null;
   profile: UserProfile | null;
@@ -34,29 +35,29 @@ interface AuthContextType {
     lastName: string,
     role: 'admin' | 'pet_owner',
     phoneNumber: string,
-    address: string // ✅ Add address parameter
+    address: string
   ) => Promise<UserProfile | null>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<UserProfile | null>;
 }
 
-// ✅ Create the context
+// Create Context
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// ✅ Hook for accessing AuthContext
+// Hook
 export function useAuth() {
   const context = useContext(AuthContext);
   if (!context) throw new Error('useAuth must be used within an AuthProvider');
   return context;
 }
 
-// ✅ Auth Provider component
+// ---------------- Provider ----------------
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Fetch user profile from Firestore
+  // Fetch profile
   const fetchProfile = async (uid: string): Promise<UserProfile | null> => {
     try {
       const docRef = doc(db, 'user_profiles', uid);
@@ -70,7 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Refresh profile
   const refreshProfile = async (): Promise<UserProfile | null> => {
-    if (user) {
+    if (user && user.emailVerified) {
       const profileData = await fetchProfile(user.uid);
       setProfile(profileData);
       return profileData;
@@ -78,32 +79,67 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return null;
   };
 
-  // Listen to Firebase Auth state
+  // ---------------- Auth State Listener ----------------
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      setUser(firebaseUser);
-      if (firebaseUser) {
+      if (firebaseUser && firebaseUser.emailVerified) {
+        setUser(firebaseUser);
         const profileData = await fetchProfile(firebaseUser.uid);
+
+        // ⭐ Update Firestore isVerified field if not already true
+        if (profileData && !profileData.isVerified) {
+          const userRef = doc(db, 'user_profiles', firebaseUser.uid);
+          await updateDoc(userRef, {
+            isVerified: true,
+            updated_at: new Date().toISOString(),
+          });
+          profileData.isVerified = true;
+        }
+
         setProfile(profileData);
       } else {
+        setUser(null);
         setProfile(null);
       }
+
       setLoading(false);
     });
 
     return () => unsubscribe();
   }, []);
 
-  // ✅ Sign In
+  // ---------------- SIGN IN ----------------
   const signIn = async (email: string, password: string): Promise<UserProfile | null> => {
     const userCredential = await signInWithEmailAndPassword(auth, email, password);
     const firebaseUser = userCredential.user;
+
+    // Reload user to get updated emailVerified status
+    await firebaseUser.reload();
+
+    // ❌ NOT VERIFIED — Block sign in
+    if (!firebaseUser.emailVerified) {
+      await sendEmailVerification(firebaseUser);
+      await firebaseSignOut(auth);
+      throw new Error('EMAIL_NOT_VERIFIED');
+    }
+
     const profileData = await fetchProfile(firebaseUser.uid);
+
+    // ⭐ Update Firestore isVerified field if not already true
+    if (profileData && !profileData.isVerified) {
+      const userRef = doc(db, 'user_profiles', firebaseUser.uid);
+      await updateDoc(userRef, {
+        isVerified: true,
+        updated_at: new Date().toISOString(),
+      });
+      profileData.isVerified = true;
+    }
+
     setProfile(profileData);
     return profileData;
   };
 
-  // ✅ Sign Up (with firstName, lastName, role, phone, address)
+  // ---------------- SIGN UP ----------------
   const signUp = async (
     email: string,
     password: string,
@@ -111,36 +147,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     lastName: string,
     role: 'admin' | 'pet_owner',
     phoneNumber: string,
-    address: string // ✅ Address parameter
+    address: string
   ): Promise<UserProfile | null> => {
     const userCredential = await createUserWithEmailAndPassword(auth, email, password);
     const firebaseUser = userCredential.user;
 
+    // Send verification email
+    await sendEmailVerification(firebaseUser);
+
+    // Create profile but do NOT allow login
     const profileData: UserProfile = {
-      first_name: firstName,
-      last_name: lastName,
+      firstName: firstName,
+      lastName: lastName,
       role,
       email,
-      phone_number: phoneNumber,
-      address, // ✅ Save address
+      phone: phoneNumber,
+      address,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
+      isVerified: false, // ⭐ default false
     };
 
-    // Save to Firestore
     await setDoc(doc(db, 'user_profiles', firebaseUser.uid), profileData);
-    setProfile(profileData);
+
+    // Auto-signout after signup
+    await firebaseSignOut(auth);
+
     return profileData;
   };
 
-  // ✅ Sign Out
+  // ---------------- SIGN OUT ----------------
   const signOut = async () => {
     await firebaseSignOut(auth);
     setUser(null);
     setProfile(null);
   };
 
-  // ✅ Provide context values
+  // ---------------- Provider ----------------
   return (
     <AuthContext.Provider
       value={{ user, profile, loading, signIn, signUp, signOut, refreshProfile }}

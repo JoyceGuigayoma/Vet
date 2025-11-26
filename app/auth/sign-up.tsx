@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
 import { 
   View, Text, TextInput, TouchableOpacity, StyleSheet, 
-  KeyboardAvoidingView, Platform, ScrollView, Alert
+  KeyboardAvoidingView, Platform, ScrollView, Alert, ActivityIndicator, Dimensions
 } from 'react-native';
-import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Eye, EyeOff } from 'lucide-react-native';
-import { db } from '@/lib/firebaseConfig';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { getAuth, createUserWithEmailAndPassword, sendEmailVerification, signOut } from 'firebase/auth';
+import { getFirestore, doc, setDoc } from 'firebase/firestore';
+import { app } from '../../lib/firebaseConfig';
+
+const { height } = Dimensions.get('window');
 
 export default function SignUp() {
   const [firstName, setFirstName] = useState('');
@@ -27,15 +29,15 @@ export default function SignUp() {
   const [addressError, setAddressError] = useState('');
   const [emailError, setEmailError] = useState('');
   const [passwordError, setPasswordError] = useState('');
-  
+
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [emailChecking, setEmailChecking] = useState(false);
 
-  const { signUp } = useAuth();
   const router = useRouter();
+  const auth = getAuth(app);
+  const db = getFirestore(app);
 
-  // First Name validation + auto-capitalize
+  // ---------------- Input Handlers ----------------
   const handleFirstNameChange = (text: string) => {
     const lettersAndSpaces = text.replace(/[^a-zA-Z\s]/g, '');
     const formatted = lettersAndSpaces
@@ -46,7 +48,6 @@ export default function SignUp() {
     setFirstNameError(/[^a-zA-Z\s]/.test(text) ? 'Only letters are allowed.' : '');
   };
 
-  // Last Name validation + auto-capitalize
   const handleLastNameChange = (text: string) => {
     const lettersAndSpaces = text.replace(/[^a-zA-Z\s]/g, '');
     const formatted = lettersAndSpaces
@@ -57,20 +58,13 @@ export default function SignUp() {
     setLastNameError(/[^a-zA-Z\s]/.test(text) ? 'Only letters are allowed.' : '');
   };
 
-  // Phone validation
   const handlePhoneChange = (text: string) => {
     let digitsOnly = text.replace(/[^0-9]/g, '');
     if (digitsOnly.length > 11) digitsOnly = digitsOnly.slice(0, 11);
     setPhone(digitsOnly);
-
-    if (!/^09\d{0,9}$/.test(digitsOnly)) {
-      setPhoneError('Phone must start with 09 and only numbers allowed.');
-    } else {
-      setPhoneError('');
-    }
+    setPhoneError(/^09\d{0,9}$/.test(digitsOnly) ? '' : 'Phone must start with 09 and only numbers allowed.');
   };
 
-  // Address validation + auto-capitalize
   const handleAddressChange = (text: string) => {
     const validText = text.replace(/[^a-zA-Z0-9\s,.\-Ññ]/g, '');
     const formatted = validText
@@ -78,103 +72,102 @@ export default function SignUp() {
       .map(word => word.charAt(0).toUpperCase() + word.slice(1))
       .join(' ');
     setAddress(formatted);
-
-    setAddressError(
-      /[^a-zA-Z0-9\s,.\-Ññ]/.test(text)
-        ? 'Address can only contain letters, numbers, comma, period, hyphen, and Ñ/ñ.'
-        : ''
-    );
+    setAddressError(/[^a-zA-Z0-9\s,.\-Ññ]/.test(text) ? 'Address can only contain letters, numbers, comma, period, hyphen, and Ñ/ñ.' : '');
   };
 
-  // Email validation only locally (no Firestore query)
-const handleEmailChange = (text: string) => {
-  setEmail(text);
-  setEmailError(''); // reset error first
+  const handleEmailChange = (text: string) => {
+    setEmail(text);
+    setEmailError(/^[a-zA-Z0-9._%+-]+@gmail\.com$/.test(text) ? '' : 'Email must end with @gmail.com');
+  };
 
-  // Basic Gmail validation
-  if (!/^[a-zA-Z0-9._%+-]+@gmail\.com$/.test(text)) {
-    setEmailError('Email must end with @gmail.com');
-  }
-};
-
-
-  // Password validation
   const handlePasswordChange = (text: string) => {
     const regex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]).{8,}$/;
-    if (!regex.test(text)) {
-      setPasswordError('Password must include uppercase, lowercase, number, and special character.');
-    } else {
-      setPasswordError('');
-    }
+    setPasswordError(regex.test(text) ? '' : 'Password must include uppercase, lowercase, number, and special character.');
     setPassword(text);
   };
 
+  // ---------------- Sign Up ----------------
   const handleSignUp = async () => {
-  if (!firstName || !lastName || !phone || !address || !email || !password || !confirmPassword) {
-    Alert.alert('Error', 'Please fill in all fields.');
-    return;
-  }
-
-  if (firstNameError || lastNameError || phoneError || addressError || emailError || passwordError) {
-    Alert.alert('Error', 'Please fix the fields with errors.');
-    return;
-  }
-
-  if (phone.length !== 11) {
-    Alert.alert('Error', 'Phone number must be exactly 11 digits.');
-    return;
-  }
-
-  if (password !== confirmPassword) {
-    Alert.alert('Error', 'Passwords do not match.');
-    return;
-  }
-
-  setLoading(true);
-
-  try {
-    // Sign up via Firebase Auth
-    const profileData = await signUp(email, password, firstName, lastName, role, phone, address);
-
-    if (!profileData) {
-      Alert.alert('Error', 'Unable to load user profile. Please try again.');
+    if (!firstName || !lastName || !phone || !address || !email || !password || !confirmPassword) {
+      Alert.alert('Error', 'Please fill in all fields.');
       return;
     }
 
-    // Redirect based on role
-    router.replace(profileData.role === 'admin' ? '/profile' : '/(tabs)');
-
-  } catch (error: any) {
-    // Firebase Auth errors
-    if (error.code === 'auth/email-already-in-use') {
-      Alert.alert('Sign Up Failed', 'This email is already in use.');
-    } else if (error.code === 'auth/invalid-email') {
-      Alert.alert('Sign Up Failed', 'Invalid email format.');
-    } else if (error.code === 'auth/weak-password') {
-      Alert.alert('Sign Up Failed', 'Password is too weak.');
-    } else {
-      Alert.alert('Sign Up Failed', error.message || 'Could not create account');
+    if (firstNameError || lastNameError || phoneError || addressError || emailError || passwordError) {
+      Alert.alert('Error', 'Please fix the fields with errors.');
+      return;
     }
-  } finally {
-    setLoading(false);
-  }
-};
 
+    if (phone.length !== 11) {
+      Alert.alert('Error', 'Phone number must be exactly 11 digits.');
+      return;
+    }
 
+    if (password !== confirmPassword) {
+      Alert.alert('Error', 'Passwords do not match.');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      // 1️⃣ Create Firebase user
+      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const user = userCredential.user;
+
+      // 2️⃣ Send Firebase email verification
+      await sendEmailVerification(user);
+
+      // 3️⃣ Save user profile in Firestore
+      await setDoc(doc(db, 'user_profiles', user.uid), {
+        firstName,
+        lastName,
+        phone,
+        address,
+        email,
+        role,
+        isVerified: false,
+        createdAt: new Date().toISOString()
+      });
+
+      // 4️⃣ Sign out until email is verified
+      await signOut(auth);
+
+      Alert.alert(
+        'Check Your Email',
+        'A verification link has been sent. You must verify your email before signing in.',
+        [{ text: 'OK', onPress: () => router.push('/auth/sign-in') }]
+      );
+
+    } catch (error: any) {
+      if (error.code === 'auth/email-already-in-use') {
+        Alert.alert('Sign Up Failed', 'This email is already in use.');
+      } else if (error.code === 'auth/invalid-email') {
+        Alert.alert('Sign Up Failed', 'Invalid email format.');
+      } else if (error.code === 'auth/weak-password') {
+        Alert.alert('Sign Up Failed', 'Password is too weak.');
+      } else {
+        Alert.alert('Sign Up Failed', error.message || 'Could not create account.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
+    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <StatusBar style="light" />
+      
+      {/* ScrollView now contains everything for the "Sheet" effect */}
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} bounces={false}>
+        
+        {/* 🔥 HEADER (Blue Background Area) */}
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>VetAssist Biñan</Text>
+          <Text style={styles.headerSubtitle}>Create Your Account</Text>
+        </View>
 
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>VetAssist Biñan</Text>
-        <Text style={styles.headerSubtitle}>Create Your Account</Text>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {/* 🔥 FORM SHEET (White Area with Curved Top) */}
         <View style={styles.formContainer}>
           <Text style={styles.formTitle}>Sign Up</Text>
 
@@ -316,7 +309,7 @@ const handleEmailChange = (text: string) => {
             onPress={handleSignUp}
             disabled={loading}
           >
-            <Text style={styles.buttonText}>{loading ? 'Creating Account...' : 'Sign Up'}</Text>
+            {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Sign Up</Text>}
           </TouchableOpacity>
 
           <View style={styles.footer}>
@@ -325,20 +318,41 @@ const handleEmailChange = (text: string) => {
               <Text style={styles.link}>Sign In</Text>
             </TouchableOpacity>
           </View>
+
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
+// ---------------- Styles ----------------
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8f9fa' },
-  header: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: '#2c5f2d', paddingTop: 60, paddingBottom: 40, alignItems: 'center', zIndex: 10, elevation: 5 },
-  headerTitle: { color: '#fff', fontSize: 28, fontWeight: 'bold', marginBottom: 6 },
+  // 1. Main Background is Blue
+  container: { flex: 1, backgroundColor: '#0745a7' },
+
+  // 2. Header Text is White/Light (No longer absolute)
+  header: { 
+    alignItems: 'center', 
+    marginTop: 60, 
+    marginBottom: 30 
+  },
+  headerTitle: { color: '#fff', fontSize: 28, fontFamily: 'serif', fontWeight: 'bold', marginBottom: 6 },
   headerSubtitle: { color: '#d1e7dd', fontSize: 15 },
-  scrollContent: { flexGrow: 1, paddingTop: 180, paddingHorizontal: 20, paddingBottom: 40 },
-  formContainer: { backgroundColor: '#fff', borderRadius: 12, padding: 24, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 8, elevation: 3 },
-  formTitle: { fontSize: 24, fontWeight: '600', color: '#212529', marginBottom: 24 },
+
+  // 3. Scroll Content has no padding (so sheet touches edges)
+  scrollContent: { flexGrow: 1 },
+
+  // 4. Form Container is the "White Sheet"
+  formContainer: { 
+    backgroundColor: '#fff', 
+    borderTopLeftRadius: 30, // Curve Top Left
+    borderTopRightRadius: 30, // Curve Top Right
+    padding: 24, 
+    paddingBottom: 40,
+    minHeight: height * 0.75 // Ensures it fills most of the screen
+  },
+
+  formTitle: { fontSize: 24, fontFamily: 'serif', fontWeight: '700', color: '#212529', marginBottom: 24, marginTop: 10 },
   inputContainer: { marginBottom: 20 },
   label: { fontSize: 14, fontWeight: '500', color: '#495057', marginBottom: 8 },
   input: { flex: 1, backgroundColor: '#f8f9fa', borderWidth: 1, borderColor: '#dee2e6', borderRadius: 8, padding: 12, fontSize: 16 },
@@ -347,13 +361,13 @@ const styles = StyleSheet.create({
   errorText: { color: 'red', fontSize: 12, marginTop: 4 },
   roleContainer: { flexDirection: 'row', gap: 12 },
   roleButton: { flex: 1, padding: 12, borderRadius: 8, borderWidth: 2, borderColor: '#dee2e6', backgroundColor: '#fff', alignItems: 'center' },
-  roleButtonActive: { borderColor: '#2c5f2d', backgroundColor: '#e8f5e8' },
+  roleButtonActive: { borderColor: '#0745a7', backgroundColor: '#e8f5e8' },
   roleText: { fontSize: 14, fontWeight: '500', color: '#6c757d' },
-  roleTextActive: { color: '#2c5f2d', fontWeight: '600' },
-  button: { backgroundColor: '#2c5f2d', borderRadius: 8, padding: 16, alignItems: 'center', marginTop: 8 },
+  roleTextActive: { color: '#0745a7', fontWeight: '600' },
+  button: { backgroundColor: '#0745a7', borderRadius: 8, padding: 16, alignItems: 'center', marginTop: 8 },
   buttonDisabled: { backgroundColor: '#97b498' },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
   footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 24 },
   footerText: { fontSize: 14, color: '#6c757d' },
-  link: { fontSize: 14, color: '#2c5f2d', fontWeight: '600' },
+  link: { fontSize: 14, color: '#0745a7', fontWeight: '600' },
 });

@@ -270,7 +270,7 @@ Always include this disclaimer at the end:
                       onPress={pickImage}
                       disabled={loading}
                     >
-                      <Camera size={20} color="#2c5f2d" />
+                      <Camera size={20} color="#0745a7" />
                       <Text style={styles.imageButtonText}>Choose from Gallery</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -278,7 +278,7 @@ Always include this disclaimer at the end:
                       onPress={captureImage}
                       disabled={loading}
                     >
-                      <Camera size={20} color="#2c5f2d" />
+                      <Camera size={20} color="#0745a7" />
                       <Text style={styles.imageButtonText}>Take Photo</Text>
                     </TouchableOpacity>
                   </View>
@@ -327,7 +327,7 @@ Always include this disclaimer at the end:
             </View>
 
             <View style={styles.infoCard}>
-              <FileText size={20} color="#2c5f2d" />
+              <FileText size={20} color="#0745a7" />
               <Text style={styles.infoTitle}>How It Works</Text>
               <Text style={styles.infoText}>
                 1. Optionally select which pet you're concerned about{'\n'}
@@ -394,7 +394,7 @@ Always include this disclaimer at the end:
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f8f9fa' },
-  header: { backgroundColor: '#2c5f2d', padding: 20, paddingTop: 60 },
+  header: { backgroundColor: '#0745a7', padding: 20, paddingTop: 60 },
   headerTitle: { fontSize: 24, fontWeight: 'bold', color: '#ffffff' },
   headerSubtitle: { fontSize: 14, color: '#e8f5e8', marginTop: 4 },
   warningCard: { backgroundColor: '#fff3cd', borderRadius: 12, padding: 16, marginBottom: 20, flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderWidth: 1, borderColor: '#ffc107' },
@@ -406,34 +406,34 @@ const styles = StyleSheet.create({
   inputContainer: { marginBottom: 20 },
   label: { fontSize: 14, fontWeight: '500', color: '#495057', marginBottom: 8 },
   petsScroll: { flexDirection: 'row' },
-  petChip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: '#e9ecef', marginRight: 8 },
-  petChipActive: { backgroundColor: '#2c5f2d' },
+  petChip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: '#eae8f5ff', marginRight: 8 },
+  petChipActive: { backgroundColor: '#0745a7' },
   petChipText: { fontSize: 14, color: '#495057', fontWeight: '500' },
   petChipTextActive: { color: '#ffffff' },
   imageButtonsContainer: { flexDirection: 'row', gap: 12 },
-  imageButton: { flex: 1, backgroundColor: '#e8f5e8', borderWidth: 1, borderColor: '#2c5f2d', borderRadius: 8, padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  imageButtonText: { fontSize: 14, color: '#2c5f2d', fontWeight: '600' },
+  imageButton: { flex: 1, backgroundColor: '#eae8f5ff', borderWidth: 1, borderColor: '#0745a7', borderRadius: 8, padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  imageButtonText: { fontSize: 14, color: '#0745a7', fontWeight: '600' },
   imagePreviewContainer: { position: 'relative', borderRadius: 12, overflow: 'hidden' },
   imagePreview: { width: '100%', height: 240, borderRadius: 12, backgroundColor: '#e9ecef' },
   removeImageButton: { position: 'absolute', top: 12, right: 12, backgroundColor: '#dc3545', borderRadius: 20, width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   textArea: { backgroundColor: '#f8f9fa', borderWidth: 1, borderColor: '#dee2e6', borderRadius: 8, padding: 12, fontSize: 15, minHeight: 120 },
-  submitButton: { backgroundColor: '#2c5f2d', borderRadius: 8, padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  submitButton: { backgroundColor: '#0745a7', borderRadius: 8, padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   submitButtonDisabled: { backgroundColor: '#97b498' },
   submitButtonText: { color: '#ffffff', fontSize: 16, fontWeight: '600' },
-  infoCard: { backgroundColor: '#e8f5e8', borderRadius: 12, padding: 16, marginBottom: 20 },
-  infoTitle: { fontSize: 16, fontWeight: '700', color: '#2c5f2d', marginVertical: 8 },
+  infoCard: { backgroundColor: '#eae8f5ff', borderRadius: 12, padding: 16, marginBottom: 20 },
+  infoTitle: { fontSize: 16, fontWeight: '700', color: '#0745a7', marginVertical: 8 },
   infoText: { fontSize: 14, color: '#495057', lineHeight: 20 },
   resultCard: { backgroundColor: '#fff', borderRadius: 12, padding: 20, marginBottom: 20, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 2 },
   resultHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 20 },
   resultTitle: { fontSize: 20, fontWeight: '700', color: '#212529' },
   resultImageContainer: { marginBottom: 16 },
   resultImageLabel: { fontSize: 14, fontWeight: '600', color: '#495057', marginBottom: 8 },
-  resultImage: { width: '100%', height: 200, borderRadius: 8, backgroundColor: '#e9ecef' },
+  resultImage: { width: '100%', height: 200, borderRadius: 8, backgroundColor: '#eae8f5ff' },
   resultText: { fontSize: 14, color: '#495057', lineHeight: 22, marginBottom: 20 },
-  newScreeningButton: { backgroundColor: '#2c5f2d', borderRadius: 8, padding: 14, alignItems: 'center' },
+  newScreeningButton: { backgroundColor: '#0745a7', borderRadius: 8, padding: 14, alignItems: 'center' },
   newScreeningButtonText: { color: '#ffffff', fontSize: 15, fontWeight: '600' },
-  contactCard: { backgroundColor: '#e8f5e8', borderRadius: 12, padding: 16, marginBottom: 20 },
-  contactTitle: { fontSize: 18, fontWeight: '700', color: '#2c5f2d', marginBottom: 8 },
+  contactCard: { backgroundColor: '#eae8f5ff', borderRadius: 12, padding: 16, marginBottom: 20 },
+  contactTitle: { fontSize: 18, fontWeight: '700', color: '#0745a7', marginBottom: 8 },
   contactText: { fontSize: 14, color: '#495057', marginBottom: 12 },
   contactInfo: { gap: 4 },
   contactDetail: { fontSize: 14, color: '#495057' },
