@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { View, ActivityIndicator } from 'react-native'; // Added for Loading Spinner
 import { User, sendEmailVerification } from 'firebase/auth';
 import {
   onAuthStateChanged,
@@ -6,8 +7,12 @@ import {
   createUserWithEmailAndPassword,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore'; // ⭐ added updateDoc
+import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore'; 
 import { auth, db } from '@/lib/firebaseConfig';
+
+// ⭐ IMPORT YOUR NEW STORAGE HELPERS HERE
+// Make sure this path points to where you put authStorage.js
+import { getToken, removeToken, saveToken, checkAndClearIfReinstalled } from './authStorage'; 
 
 // ---------------- User Profile Structure ----------------
 export interface UserProfile {
@@ -19,7 +24,7 @@ export interface UserProfile {
   address?: string;
   created_at: string;
   updated_at: string;
-  isVerified?: boolean; // ⭐ optional verification field
+  isVerified?: boolean; 
 }
 
 // ---------------- Context Type ----------------
@@ -79,33 +84,62 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return null;
   };
 
-  // ---------------- Auth State Listener ----------------
+  // ---------------- Auth State Listener + AUTO LOGIN LOGIC ----------------
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (firebaseUser && firebaseUser.emailVerified) {
-        setUser(firebaseUser);
-        const profileData = await fetchProfile(firebaseUser.uid);
+    const initializeAuth = async () => {
+      try {
+        // ⭐ 1. Check if app was reinstalled (Wipe data if true)
+        await checkAndClearIfReinstalled();
 
-        // ⭐ Update Firestore isVerified field if not already true
-        if (profileData && !profileData.isVerified) {
-          const userRef = doc(db, 'user_profiles', firebaseUser.uid);
-          await updateDoc(userRef, {
-            isVerified: true,
-            updated_at: new Date().toISOString(),
-          });
-          profileData.isVerified = true;
+        // ⭐ 2. Check SecureStore for a saved token (Optional optimization)
+        // Note: onAuthStateChanged usually handles persistence automatically, 
+        // but checking this helps syncing with your "Fresh Install" logic.
+        const storedToken = await getToken();
+        if (!storedToken) {
+           // If no token in secure store, we might want to ensure firebase is signed out
+           // typically firebase handles this, but good for safety.
         }
 
-        setProfile(profileData);
-      } else {
-        setUser(null);
-        setProfile(null);
+        // ⭐ 3. Start Firebase Listener
+        const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+          if (firebaseUser && firebaseUser.emailVerified) {
+            
+            // Re-save token just to be sure it's in SecureStore
+            await saveToken(firebaseUser.uid); 
+            
+            setUser(firebaseUser);
+            const profileData = await fetchProfile(firebaseUser.uid);
+
+            if (profileData && !profileData.isVerified) {
+              const userRef = doc(db, 'user_profiles', firebaseUser.uid);
+              await updateDoc(userRef, {
+                isVerified: true,
+                updated_at: new Date().toISOString(),
+              });
+              profileData.isVerified = true;
+            }
+
+            setProfile(profileData);
+          } else {
+            // No user or not verified
+            setUser(null);
+            setProfile(null);
+            // Ensure token is removed if firebase says we are logged out
+            await removeToken(); 
+          }
+          
+          setLoading(false);
+        });
+
+        return unsubscribe;
+
+      } catch (e) {
+        console.error("Auth Initialization Error:", e);
+        setLoading(false);
       }
+    };
 
-      setLoading(false);
-    });
-
-    return () => unsubscribe();
+    initializeAuth();
   }, []);
 
   // ---------------- SIGN IN ----------------
@@ -113,19 +147,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const userCredential = await signInWithEmailAndPassword(auth, email, password);
     const firebaseUser = userCredential.user;
 
-    // Reload user to get updated emailVerified status
     await firebaseUser.reload();
 
-    // ❌ NOT VERIFIED — Block sign in
     if (!firebaseUser.emailVerified) {
       await sendEmailVerification(firebaseUser);
       await firebaseSignOut(auth);
       throw new Error('EMAIL_NOT_VERIFIED');
     }
 
+    // ⭐ SAVE TOKEN ON LOGIN
+    await saveToken(firebaseUser.uid); 
+
     const profileData = await fetchProfile(firebaseUser.uid);
 
-    // ⭐ Update Firestore isVerified field if not already true
     if (profileData && !profileData.isVerified) {
       const userRef = doc(db, 'user_profiles', firebaseUser.uid);
       await updateDoc(userRef, {
@@ -152,10 +186,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const userCredential = await createUserWithEmailAndPassword(auth, email, password);
     const firebaseUser = userCredential.user;
 
-    // Send verification email
     await sendEmailVerification(firebaseUser);
 
-    // Create profile but do NOT allow login
     const profileData: UserProfile = {
       firstName: firstName,
       lastName: lastName,
@@ -165,23 +197,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       address,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
-      isVerified: false, // ⭐ default false
+      isVerified: false, 
     };
 
     await setDoc(doc(db, 'user_profiles', firebaseUser.uid), profileData);
 
-    // Auto-signout after signup
     await firebaseSignOut(auth);
+    // ⭐ Ensure no token is stored for unverified signup
+    await removeToken();
 
     return profileData;
   };
 
   // ---------------- SIGN OUT ----------------
   const signOut = async () => {
+    // ⭐ REMOVE TOKEN ON LOGOUT
+    await removeToken(); 
     await firebaseSignOut(auth);
     setUser(null);
     setProfile(null);
   };
+
+  // ---------------- Loading Spinner ----------------
+  if (loading) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" color="#0000ff" />
+      </View>
+    );
+  }
 
   // ---------------- Provider ----------------
   return (

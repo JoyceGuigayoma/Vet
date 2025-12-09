@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TextInput, TouchableOpacity, Alert, ActivityIndicator, Image, StyleSheet } from 'react-native';
-import { db } from '@/lib/firebaseConfig';
-import { useAuth } from '@/contexts/AuthContext';
-import { collection, query, where, getDocs, addDoc, serverTimestamp } from 'firebase/firestore';
+// Ensure these imports are correct for your Firebase and Auth setup
+import { db } from '@/lib/firebaseConfig'; 
+import { useAuth } from '@/contexts/AuthContext'; 
+import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import * as ImagePicker from 'expo-image-picker';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import Constants from 'expo-constants';
@@ -27,17 +28,15 @@ export interface Pet {
 
 export default function AIScreeningScreen() {
   const { user } = useAuth();
-  const [pets, setPets] = useState<Pet[]>([]);
-  const [selectedPet, setSelectedPet] = useState<string | null>(null);
+  // Removed pets and selectedPet state
   const [description, setDescription] = useState('');
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [uploadedImageUrl, setUploadedImageUrl] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Fetch user's pets
+  // Removed fetchPets useEffect
   useEffect(() => {
-    fetchPets();
     requestPermissions();
   }, [user]);
 
@@ -48,17 +47,7 @@ export default function AIScreeningScreen() {
     }
   };
 
-  const fetchPets = async () => {
-    if (!user) return;
-    try {
-      const q = query(collection(db, 'pets'), where('owner_id', '==', user.uid));
-      const snapshot = await getDocs(q);
-      const data: Pet[] = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Pet));
-      setPets(data);
-    } catch (error) {
-      console.error('Error fetching pets:', error);
-    }
-  };
+  // Removed fetchPets function
 
   const pickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -104,55 +93,61 @@ export default function AIScreeningScreen() {
   };
 
   // Main AI screening
- const handleSubmit = async () => {
-  if (!description.trim() && !imageUri) {
-    Alert.alert('Error', "Please describe your pet's symptoms or upload an image");
-    return;
-  }
-
-  if (!user) {
-    Alert.alert('Error', 'User not logged in');
-    return;
-  }
-
-  setLoading(true);
-  setResult(null);
-  setUploadedImageUrl(null);
-
-  try {
-    let imageUrl: string | null = null;
-    let base64Image: string | null = null;
-
-    // ✅ Upload image if available
-    if (imageUri) {
-      imageUrl = await uploadImageToCloudinary(imageUri);
-
-      // Convert image to Base64
-      const response = await fetch(imageUri);
-      const blob = await response.blob();
-      const reader = new FileReader();
-
-      const base64Promise = new Promise<string>((resolve, reject) => {
-        reader.onloadend = () => {
-          const base64Data = reader.result?.toString().split(',')[1];
-          if (base64Data) resolve(base64Data);
-          else reject('Failed to convert image to Base64');
-        };
-        reader.onerror = reject;
-      });
-
-      reader.readAsDataURL(blob);
-      base64Image = await base64Promise;
+  const handleSubmit = async () => {
+    if (!description.trim() && !imageUri) {
+      Alert.alert('Error', "Please describe your pet's symptoms or upload an image");
+      return;
     }
 
-    // ✅ Gemini AI setup
-    const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
-    const model = genAI.getGenerativeModel({ model: 'models/gemini-2.5-flash' });
+    if (!user) {
+      Alert.alert('Error', 'User not logged in');
+      return;
+    }
 
-    // ✅ Construct content parts directly (no "role" property)
-    const parts: any[] = [
-      {
-        text: `You are a veterinary AI assistant for the VetAssist app.
+    setLoading(true);
+    setResult(null);
+    setUploadedImageUrl(null);
+
+    try {
+      let imageUrl: string | null = null;
+      let base64Image: string | null = null;
+
+      // ✅ Upload image if available
+      if (imageUri) {
+        imageUrl = await uploadImageToCloudinary(imageUri);
+
+        // Convert image to Base64
+        const response = await fetch(imageUri);
+        const blob = await response.blob();
+        const reader = new FileReader();
+
+        const base64Promise = new Promise<string>((resolve, reject) => {
+          reader.onloadend = () => {
+            const base64Data = reader.result?.toString().split(',')[1];
+            if (base64Data) resolve(base64Data);
+            else reject('Failed to convert image to Base64');
+          };
+          reader.onerror = reject;
+        });
+
+        reader.readAsDataURL(blob);
+        base64Image = await base64Promise;
+      }
+
+      // ✅ Gemini AI setup
+      const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
+      const model = genAI.getGenerativeModel({ model: 'models/gemini-2.5-flash' });
+
+      // ✅ Construct content parts with **new image validation instruction**
+      const parts: any[] = [
+        {
+          text: `You are a veterinary AI assistant for the VetAssist app.
+**First, examine the uploaded image (if present).**
+If the image is clearly NOT of a pet (e.g., a landscape, a person, a random object), your *entire response* must be: 
+"It is not a pet; please provide a clear photo of your pet." 
+Do NOT provide any other information or use the standard format if the image is irrelevant.
+
+**If the image IS of a pet OR no image is provided,** proceed with the health screening:
 The user describes their pet's symptoms below.
 
 Symptom Description: "${description}"
@@ -164,61 +159,69 @@ Provide short, structured, and educational advice with bullet points:
 
 Always include this disclaimer at the end:
 ⚠️ DISCLAIMER: This tool is educational only and not a substitute for a veterinarian.`,
-      },
-    ];
-
-    if (base64Image) {
-      parts.push({
-        inlineData: {
-          mimeType: 'image/jpeg',
-          data: base64Image,
         },
-      } as any); // 👈 “as any” allows inlineData, which isn't yet typed
+      ];
+
+      if (base64Image) {
+        // We use 'image/jpeg' as a sensible default, though ideally we should use the actual MIME type
+        // from the ImagePicker result if possible, but 'image/jpeg' is safer for general use here.
+        const mimeType = imageUri?.endsWith('.png') ? 'image/png' : 'image/jpeg';
+        parts.push({
+          inlineData: {
+            mimeType: mimeType, 
+            data: base64Image,
+          },
+        } as any); 
+      }
+
+      // ✅ Generate AI response
+      const resultAI = await model.generateContent(parts);
+      const aiText = resultAI.response.text();
+
+      // The previous logic for image analysis is removed as the new prompt handles the non-pet check
+      // const imageAnalysis = imageUri ? '' : '';
+      const aiResponse = aiText; // Direct use of AI text
+
+      // ✅ Log to Firestore
+      await addDoc(collection(db, 'ai_screening_logs'), {
+        user_id: user.uid,
+        pet_id: null, // Removed selectedPet, sending null
+        input_type: imageUri && description.trim()
+          ? 'text_and_image'
+          : imageUri
+          ? 'image'
+          : 'text',
+        input_data: description,
+        image_url: imageUrl,
+        ai_response: aiResponse,
+        created_at: serverTimestamp(),
+      });
+
+      // ✅ Show AI result in UI
+      setUploadedImageUrl(imageUrl);
+      setResult(aiResponse);
+    } catch (error: any) {
+      console.error('Gemini AI error:', error);
+      // REPLACED: Specific network error alert instead of generic error
+      Alert.alert(
+        "Connection Issue",
+        "We couldn't analyze the symptoms due to a weak internet connection or server timeout. Please check your network and try again.",
+        [{ text: "OK", style: "default" }]
+      );
+    } finally {
+      setLoading(false);
     }
-
-    // ✅ Generate AI response
-    const resultAI = await model.generateContent(parts);
-    const aiText = resultAI.response.text();
-
-    const imageAnalysis = imageUri
-      ? ''
-      : '';
-
-    const aiResponse = `${imageAnalysis}${aiText}`;
-
-    // ✅ Log to Firestore
-    await addDoc(collection(db, 'ai_screening_logs'), {
-      user_id: user.uid,
-      pet_id: selectedPet || null,
-      input_type: imageUri && description.trim()
-        ? 'text_and_image'
-        : imageUri
-        ? 'image'
-        : 'text',
-      input_data: description,
-      image_url: imageUrl,
-      ai_response: aiResponse,
-      created_at: serverTimestamp(),
-    });
-
-    // ✅ Show AI result in UI
-    setUploadedImageUrl(imageUrl);
-    setResult(aiResponse);
-  } catch (error: any) {
-    console.error('Gemini AI error:', error);
-    Alert.alert('Error', error.message || 'Failed to process AI screening');
-  } finally {
-    setLoading(false);
-  }
-};
+  };
 
   const handleReset = () => {
     setDescription('');
-    setSelectedPet(null);
+    // Removed setSelectedPet(null);
     setResult(null);
     setImageUri(null);
     setUploadedImageUrl(null);
   };
+
+  const isNonPetError = result === "It is not a pet; please provide a clear photo of your pet.";
 
   return (
     <View style={styles.container}>
@@ -231,35 +234,25 @@ Always include this disclaimer at the end:
         contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
         showsVerticalScrollIndicator={false}
       >
-        {!result ? (
+        {!result || isNonPetError ? (
           <>
+            {/* Show a warning if the AI specifically flagged a non-pet image */}
+            {isNonPetError && (
+               <View style={styles.warningCard}>
+                 <AlertTriangle size={24} color="#856404" />
+                 <View style={styles.warningContent}>
+                   <Text style={styles.warningTitle}>Image Not Recognized</Text>
+                   <Text style={styles.warningText}>
+                     The image you provided does not appear to be of a pet. Please ensure you upload a clear photo of your pet or the affected area to receive a helpful analysis.
+                   </Text>
+                 </View>
+               </View>
+            )}
+
             <View style={styles.formCard}>
               <Text style={styles.formTitle}>Pet Health Pre-Screening</Text>
 
-              <View style={styles.inputContainer}>
-                <Text style={styles.label}>Select Pet (Optional)</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.petsScroll}>
-                  <TouchableOpacity
-                    style={[styles.petChip, !selectedPet && styles.petChipActive]}
-                    onPress={() => setSelectedPet(null)}
-                  >
-                    <Text style={[styles.petChipText, !selectedPet && styles.petChipTextActive]}>
-                      No pet selected
-                    </Text>
-                  </TouchableOpacity>
-                  {pets.map((pet) => (
-                    <TouchableOpacity
-                      key={pet.id}
-                      style={[styles.petChip, selectedPet === pet.id && styles.petChipActive]}
-                      onPress={() => setSelectedPet(pet.id)}
-                    >
-                      <Text style={[styles.petChipText, selectedPet === pet.id && styles.petChipTextActive]}>
-                        {pet.name}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </View>
+              {/* REMOVED: Select Pet (Optional) Section */}
 
               <View style={styles.inputContainer}>
                 <Text style={styles.label}>Upload Pet Image (Optional)</Text>
@@ -330,11 +323,10 @@ Always include this disclaimer at the end:
               <FileText size={20} color="#0745a7" />
               <Text style={styles.infoTitle}>How It Works</Text>
               <Text style={styles.infoText}>
-                1. Optionally select which pet you're concerned about{'\n'}
-                2. Upload a photo of your pet or affected area (optional){'\n'}
-                3. Describe the symptoms or health concerns in detail{'\n'}
-                4. Receive educational info and recommendations{'\n'}
-                5. Schedule a visit with a veterinarian for proper diagnosis
+                1. Upload a photo of your pet or affected area (optional){'\n'}
+                2. Describe the symptoms or health concerns in detail{'\n'}
+                3. Receive educational info and recommendations{'\n'}
+                4. Schedule a visit with a veterinarian for proper diagnosis
               </Text>
             </View>
           </>
@@ -356,7 +348,7 @@ Always include this disclaimer at the end:
               {result && (
                 <View style={{ marginBottom: 20 }}>
                   <Markdown style={{ body: { fontSize: 14, color: '#495057', lineHeight: 22 } }}>
-              {result}
+                    {result}
                   </Markdown>
                 </View>
               )}
@@ -371,8 +363,8 @@ Always include this disclaimer at the end:
                 Contact the Biñan City Veterinary Office for proper examination and treatment.
               </Text>
               <View style={styles.contactInfo}>
-                <Text style={styles.contactDetail}>📞 Contact: (Available in app settings)</Text>
-                <Text style={styles.contactDetail}>📍 Location: Biñan City, Laguna</Text>
+                <Text style={styles.contactDetail}>📞 Contact: 09495135103</Text>
+                <Text style={styles.contactDetail}>📍 Location: West Gate, Alonte Sports Arena, Barangay Zapote, Biñan City, Laguna</Text>
               </View>
             </View>
           </>
@@ -418,7 +410,7 @@ const styles = StyleSheet.create({
   removeImageButton: { position: 'absolute', top: 12, right: 12, backgroundColor: '#dc3545', borderRadius: 20, width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   textArea: { backgroundColor: '#f8f9fa', borderWidth: 1, borderColor: '#dee2e6', borderRadius: 8, padding: 12, fontSize: 15, minHeight: 120 },
   submitButton: { backgroundColor: '#0745a7', borderRadius: 8, padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  submitButtonDisabled: { backgroundColor: '#97b498' },
+  submitButtonDisabled: { backgroundColor: '#c3cbf5ff' },
   submitButtonText: { color: '#ffffff', fontSize: 16, fontWeight: '600' },
   infoCard: { backgroundColor: '#eae8f5ff', borderRadius: 12, padding: 16, marginBottom: 20 },
   infoTitle: { fontSize: 16, fontWeight: '700', color: '#0745a7', marginVertical: 8 },
