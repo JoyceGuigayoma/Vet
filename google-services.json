@@ -7,9 +7,9 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:1078297471753:android:d8ee03f029e835097741d8",
+        "mobilesdk_app_id": "1:1078297471753:android:9aa32a746bfbaacb7741d8",
         "android_client_info": {
-          "package_name": "com.vetassist.binan"
+          "package_name": "com.vetassistbinan.vetapp"
         }
       },
       "oauth_client": [],
