@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
   View,
-  Text, 
+  Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
@@ -11,11 +11,12 @@ import {
   FlatList,
   Animated,
   Alert,
-  Modal, 
+  Modal,
   TextInput,
   Pressable,
   ActivityIndicator,
   Platform,
+  BackHandler,
 } from 'react-native';
 import { useAuth } from '@/contexts/AuthContext';
 import { db } from '@/lib/firebaseConfig';
@@ -25,12 +26,12 @@ import {
   where,
   orderBy,
   getDocs,
-  deleteDoc, 
+  deleteDoc,
   doc,
-  updateDoc, 
-  getDoc, 
+  updateDoc,
+  getDoc,
   limit,
-  onSnapshot, 
+  onSnapshot,
 } from 'firebase/firestore';
 import {
   Calendar,
@@ -40,9 +41,9 @@ import {
   Heart,
   X,
   Clock,
-  MoreVertical, 
+  MoreVertical,
   Trash2,
-  Edit3, 
+  Edit3,
   Image as ImageIcon,
   FileText,
   PlusCircle,
@@ -52,11 +53,10 @@ import {
 } from 'lucide-react-native';
 
 import * as ImagePicker from 'expo-image-picker';
-import AsyncStorage from '@react-native-async-storage/async-storage'; 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker from '@react-native-community/datetimepicker';
 
-// --- ADDED: Import Notification Logic ---
-// Make sure notifications.js is in the correct folder relative to this file
+// --- Import Notification Logic ---
 import { registerForPushNotifications, sendAnnouncementNotification } from '@/lib/notifications';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -69,11 +69,11 @@ export interface Announcement {
   title: string;
   content: string;
   event_date?: string;
-  event_time?: string; 
+  event_time?: string;
   event_location: string;
   category: string;
   priority: string;
-  image_url?: string | null; 
+  image_url?: string | null;
   published: boolean;
   created_by?: string;
   created_at: string;
@@ -93,7 +93,7 @@ export interface EducationalModule {
   category: 'animal_health' | 'city_ordinance';
   title: string;
   content: string;
-  image_url?: string | null; 
+  image_url?: string | null;
   video_url?: string;
   orderIndex: number;
   published: boolean;
@@ -103,7 +103,7 @@ export interface EducationalModule {
 }
 
 interface ClinicInfoItem {
-  id: string; 
+  id: string;
   title: string;
   content: string;
 }
@@ -155,13 +155,13 @@ interface NotificationItem {
   content: string;
   date: Date;
   displayDate: string;
-  data: any; 
+  data: any;
 }
 
 // --- HELPER: Robust Date Parser ---
 const getDateFromDoc = (data: any): Date => {
   if (data?.created_at?.toDate) return data.created_at.toDate();
-  if (data?.createdAt?.toDate) return data.createdAt.toDate(); 
+  if (data?.createdAt?.toDate) return data.createdAt.toDate();
   if (data?.updated_at?.toDate) return data.updated_at.toDate();
   if (data?.updatedAt?.toDate) return data.updatedAt.toDate();
 
@@ -279,14 +279,14 @@ const AnnouncementEditModal: React.FC<AnnouncementEditModalProps> = ({
 }) => {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
-  
+    
   // --- DATE/TIME PICKER STATE ---
   const [eventDate, setEventDate] = useState<Date | null>(null);
-  
+    
   // Split into Start and End
   const [startTime, setStartTime] = useState<Date | null>(null);
   const [endTime, setEndTime] = useState<Date | null>(null);
-  
+    
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showStartTimePicker, setShowStartTimePicker] = useState(false);
   const [showEndTimePicker, setShowEndTimePicker] = useState(false);
@@ -606,11 +606,11 @@ const OrdinanceEditModal: React.FC<OrdinanceEditModalProps> = ({
   const [present, setPresent] = useState('');
   const [absent, setAbsent] = useState('');
   const [sections, setSections] = useState<OrdinanceSection[]>([]);
-  
+    
   const [previewSignatureImageUri, setPreviewSignatureImageUri] = useState<string | null>(null);
   const [newLocalFileUri, setNewLocalFileUri] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
-  
+    
   const resetForm = useCallback(() => {
     setTitle('');
     setExcerpt('');
@@ -703,7 +703,7 @@ const OrdinanceEditModal: React.FC<OrdinanceEditModalProps> = ({
     await handleSave(updatedData);
     setIsUploading(false);
   };
-  
+    
   const NameInput: React.FC<{ label: string, value: string, onChangeText: (text: string) => void }> = ({ label, value, onChangeText }) => (
     <View style={{ marginBottom: 15, padding: 10, backgroundColor: '#f9f9f9', borderRadius: 8 }}>
       <Text style={styles.label}>{label} (One name per line)</Text>
@@ -903,7 +903,7 @@ const ModuleEditModal: React.FC<ModuleEditModalProps> = ({
   const handleImageSelection = () => {
     handleImageSourceSelection(setNewLocalFileUri, setPreviewImageUri);
   };
-  
+    
   const handleSave = async () => {
     if (!editingModule || isUploading) { handleClose(); return; }
 
@@ -1034,7 +1034,7 @@ const ClinicInfoEditModal: React.FC<ClinicInfoEditModalProps> = ({
 }) => {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
-  
+    
   const resetForm = useCallback(() => {
     setTitle('');
     setContent('');
@@ -1054,7 +1054,7 @@ const ClinicInfoEditModal: React.FC<ClinicInfoEditModalProps> = ({
     setEditingItem(null); 
     setIsModalVisible(false); 
   };
-  
+    
   const handleSave = () => {
     if (editingItem) {
       handleSaveClinicInfo(editingItem.id, title, content);
@@ -1179,6 +1179,49 @@ export default function HomeScreen() {
   const [modulesList, setModulesList] = useState<NotificationItem[]>([]);
   const [ordinancesList, setOrdinancesList] = useState<NotificationItem[]>([]);
   const [clinicInfoList, setClinicInfoList] = useState<NotificationItem[]>([]);
+
+  // 👇 ADDED: State for showing simple notification details (Announcements/Clinic Info)
+  const [selectedNotificationItem, setSelectedNotificationItem] = useState<NotificationItem | null>(null);
+
+  // --- ADDED: NEW REFS FOR SCROLL PRESERVATION ---
+  const mainScrollViewRef = useRef<ScrollView>(null);
+  const lastScrollY = useRef(0);
+
+  // --- ADDED: BACK BUTTON HANDLER ---
+  useEffect(() => {
+    const backAction = () => {
+      // 1. If Module Detail/Modal is open -> close it
+      if (selectedModule) {
+        setSelectedModule(null);
+        return true; 
+      }
+
+      // 2. If viewing All Announcements -> go back to Home
+      if (showAllAnnouncements) {
+        setShowAllAnnouncements(false);
+        return true; 
+      }
+
+      // 3. If a Category is selected (Animal Health / City Ordinance) -> go back to Home
+      if (selectedCategory) {
+        setSelectedCategory(null);
+        setSearchQuery(''); 
+        setIsSearchActive(false);
+        return true; 
+      }
+
+      // Default behavior (exit app if none of the above are true)
+      return false;
+    };
+
+    const backHandler = BackHandler.addEventListener(
+      'hardwareBackPress',
+      backAction
+    );
+
+    return () => backHandler.remove();
+  }, [selectedModule, showAllAnnouncements, selectedCategory]);
+  // ----------------------------------
 
   const categories = [
     {
@@ -1794,49 +1837,22 @@ export default function HomeScreen() {
     // 1. Mark as read immediately & Persist
     markNotificationAsRead(item.id);
     
-    // 2. Hide Modal
+    // 2. Hide Notification List
     setIsNotificationModalVisible(false);
     
-    // 3. Show Content
+    // 3. Logic based on Type
     if (item.type === 'module') {
-      setSelectedModule(item.data);
+      setSelectedModule(item.data); // Open Module View
     } else if (item.type === 'ordinance') {
       // Special case for static ordinance details -> Go to category view
       if (item.id === 'static_ordinance_details') {
         setSelectedCategory('city_ordinance');
       } else {
-        setSelectedModule(item.data);
+        setSelectedModule(item.data); // Open Ordinance View
       }
-    } else if (item.type === 'announcement') {
-      // 🔥 UPDATED: Convert Announcement data to fit Module Viewer
-      let fullContent = item.content;
-      const { event_date, event_time, event_location } = item.data;
-
-      if (event_date || event_time || event_location) {
-          fullContent += '\n\n--- Event Details ---\n';
-          if (event_date) fullContent += `📅 Date: ${event_date}\n`;
-          if (event_time) fullContent += `⏰ Time: ${event_time}\n`;
-          if (event_location) fullContent += `📍 Location: ${event_location}`;
-      }
-
-      setSelectedModule({
-          id: item.id,
-          title: item.title,
-          content: fullContent,
-          image_url: item.data.image_url,
-          category: 'announcement' as any, // Cast to any to bypass strict type check for display
-          published: true, created_at: '', updated_at: '', orderIndex: 0
-      });
-
-    } else if (item.type === 'clinic_info') {
-      // 🔥 UPDATED: Convert Clinic Info to fit Module Viewer
-      setSelectedModule({
-          id: item.id,
-          title: item.title,
-          content: item.content,
-          category: 'clinic_info' as any, // Cast to any to bypass strict type check for display
-          published: true, created_at: '', updated_at: '', orderIndex: 0
-      });
+    } else if (item.type === 'announcement' || item.type === 'clinic_info') {
+      // 🔥 UPDATED: Open Simple Notification Modal instead of Redirecting
+      setSelectedNotificationItem(item);
     }
   };
 
@@ -2112,6 +2128,84 @@ export default function HomeScreen() {
       </View>
     </Pressable>
   );
+
+  // --- ADDED: Simple Notification Modal Component (Rendered conditionally) ---
+  const SimpleNotificationModal = () => {
+    if (!selectedNotificationItem) return null;
+    const { title, content, type, data } = selectedNotificationItem;
+    
+    return (
+        <Modal
+            visible={!!selectedNotificationItem}
+            animationType="fade"
+            transparent={true}
+            onRequestClose={() => setSelectedNotificationItem(null)}
+        >
+            <View style={styles.centeredView}>
+                <View style={[styles.modalView, { backgroundColor: type === 'announcement' ? '#fffdf5' : '#fff' }]}>
+                    <View style={styles.modalHeader}>
+                        <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
+                            {type === 'announcement' ? (
+                                <Megaphone size={24} color="#856404" />
+                            ) : (
+                                <Info size={24} color="#0745a7" />
+                            )}
+                            <Text style={[styles.modalTitle, {marginBottom: 0, fontSize: 18}]}>
+                                {type === 'announcement' ? 'Announcement' : 'Clinic Update'}
+                            </Text>
+                        </View>
+                        <TouchableOpacity onPress={() => setSelectedNotificationItem(null)}>
+                            <X size={24} color="#6c757d" />
+                        </TouchableOpacity>
+                    </View>
+                    
+                    <ScrollView style={{maxHeight: 400}}>
+                        {/* Image for Announcements if present */}
+                        {type === 'announcement' && data.image_url && (
+                            <Image 
+                                source={{ uri: data.image_url }} 
+                                style={{ width: '100%', height: 200, borderRadius: 8, marginBottom: 15 }} 
+                                resizeMode="cover"
+                            />
+                        )}
+
+                        <Text style={{fontSize: 20, fontWeight: 'bold', marginBottom: 10, color: '#212529'}}>
+                            {title.replace('New Clinic Info: ', '').replace('📢 ', '')}
+                        </Text>
+                        
+                        <Text style={{fontSize: 16, color: '#495057', lineHeight: 24, marginBottom: 15}}>
+                            {content}
+                        </Text>
+
+                        {/* Event Details for Announcements */}
+                        {type === 'announcement' && (data.event_date || data.event_time || data.event_location) && (
+                            <View style={styles.eventInfoBox}>
+                                {data.event_date && (
+                                    <View style={styles.eventInfoRow}>
+                                        <Calendar size={16} color="#0745a7" />
+                                        <Text style={styles.eventInfoText}>{new Date(data.event_date).toDateString()}</Text>
+                                    </View>
+                                )}
+                                {(data.event_time || data.event_location) && (
+                                    <View style={styles.eventInfoRow}>
+                                        <Clock size={16} color="#0745a7" />
+                                        <Text style={styles.eventInfoText}>
+                                            {data.event_time ? data.event_time : ''}
+                                            {data.event_time && data.event_location && ' | '}
+                                            {data.event_location ? data.event_location : ''}
+                                        </Text>
+                                    </View>
+                                )}
+                            </View>
+                        )}
+                    </ScrollView>
+
+                    {/* REMOVED THE BOTTOM CLOSE BUTTON HERE */}
+                </View>
+            </View>
+        </Modal>
+    );
+  };
 
   if (selectedModule) {
     return (
@@ -2417,10 +2511,8 @@ export default function HomeScreen() {
   }
 
   return (
-    <ScrollView 
-      style={styles.container}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#dc3545']} />}
-    >
+    <View style={styles.container}>
+      {/* --- FIX: HEADER MOVED OUTSIDE SCROLLVIEW (Fixed at Top) --- */}
       <View style={styles.header}>
         <View>
           <Text style={styles.headerTitle}>VetAssist Biñan</Text>
@@ -2441,248 +2533,264 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </View>
       
-      <View style={styles.content}>
-        
-        {/* --- WELCOME HEADER SECTION --- */}
-        <View style={styles.welcomeContainer}>
-          <Text style={styles.welcomeLabel}>Welcome back,</Text>
-          <Text style={styles.welcomeName}>
-            {profile?.firstName ? profile.firstName : 'Pet Owner'}! 👋
-          </Text>
-        </View>
-        {/* ------------------------------- */}
-        
-        {loading ? (
-          <View style={styles.loadingContainer}>
-            <Text style={styles.loadingText}>Loading announcements...</Text>
+      {/* --- SCROLLVIEW WRAPS CONTENT ONLY --- */}
+      <ScrollView 
+        ref={mainScrollViewRef} 
+        style={{ flex: 1 }} // Updated style to fill remaining space
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#dc3545']} />}
+        onScroll={(e) => { 
+          lastScrollY.current = e.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
+        contentOffset={{ x: 0, y: lastScrollY.current }}
+      >
+        <View style={styles.content}>
+          
+          {/* --- WELCOME HEADER SECTION --- */}
+          <View style={styles.welcomeContainer}>
+            <Text style={styles.welcomeLabel}>Welcome back,</Text>
+            <Text style={styles.welcomeName}>
+              {profile?.firstName ? profile.firstName : 'Pet Owner'}! 👋
+            </Text>
           </View>
-        ) : latestAnnouncement ? (
-          <View style={styles.section}>
-            {renderAnnouncementCard(latestAnnouncement, true)}
-            
-            {previousAnnouncements.length > 0 && (
-              <TouchableOpacity onPress={() => setShowAllAnnouncements(true)} style={styles.viewAllButton}>
-                <Text style={styles.viewAllButtonText}>View All Announcements ({previousAnnouncements.length})</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        ) : (
-          <View style={styles.emptyContainer}>
-            <Megaphone size={40} color="#6c757d" />
-            <Text style={styles.emptyText}>No Announcements Yet</Text>
-            <Text style={styles.emptySubtext}>Check back later for updates</Text>
-          </View>
-        )}
-        
-        <View style={styles.sectionHeader}>
-          <AlertCircle size={24} color="#dc3545" />
-          <Text style={styles.sectionTitle}>Clinic Information</Text>
-        </View>
-        
-        {clinicInfoState.length === 0 ? (
-          <View style={styles.loadingContainer}>
-            <Text style={styles.loadingText}>Loading clinic info...</Text>
-          </View>
-        ) : (
-          <View style={styles.carouselContainer}>
-            <FlatList
-              ref={flatListRef}
-              data={clinicInfoState}
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              onScroll={handleScroll}
-              onMomentumScrollEnd={handleMomentumScrollEnd}
-              scrollEventThrottle={16}
-              snapToInterval={CAROUSEL_ITEM_WIDTH}
-              decelerationRate="fast"
-              contentContainerStyle={styles.carouselContent}
-              keyExtractor={(item) => item.id}
-              renderItem={({ item }) => (
-                <View style={styles.carouselItem}>
-                  {renderClinicInfoCard(item)}
-                </View>
-              )}
-              getItemLayout={(data, index) => ({
-                length: CAROUSEL_ITEM_WIDTH,
-                offset: CAROUSEL_ITEM_WIDTH * index,
-                index,
-              })}
-            />
-          </View>
-        )}
-        
-        {clinicInfoState.length > 1 && (
-          <View style={styles.pagination}>
-            {clinicInfoState.map((_, index) => (
-              <View 
-                key={index} 
-                style={[
-                  styles.paginationDot, 
-                  index === currentIndex && styles.paginationDotActive
-                ]} 
-              />
-            ))}
-          </View>
-        )}
-
-        <View style={styles.sectionHeader}>
-          <BookOpen size={24} color="#0745a7" />
-          <Text style={styles.sectionTitle}>Educational Resources</Text>
-        </View>
-
-        <View style={styles.introCard}>
-          <Text style={styles.infoText}>
-            Explore our resources on Animal Health and City Ordinances to help you care for your pets responsibly and stay compliant with local laws.
-          </Text>
-        </View>
-
-        {categories.map((cat) => {
-          const CategoryIcon = cat.icon;
-          return (
-            <TouchableOpacity
-              key={cat.id}
-              style={styles.categoryCard}
-              onPress={() => handleCategoryPress(cat.id)}
-            >
-              <View style={[styles.categoryIconContainer, { backgroundColor: cat.color }]}>
-                <CategoryIcon size={30} color="#ffffff" />
-              </View>
-              <View style={styles.categoryInfo}>
-                <Text style={styles.categoryTitle}>{cat.title}</Text>
-                <Text style={styles.categoryDescription} numberOfLines={2}>
-                  {cat.description}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          );
-        })}
-        
-        
-        
-        <View style={styles.aboutSection}>
-          <Text style={styles.aboutTitle}>About VetAssist Biñan</Text>
-          <Text style={styles.aboutText}>
-            This application is developed to help pet owners in Biñan City stay updated on city announcements, clinic schedules, pet health tips, and local ordinances related to pet ownership and animal welfare.
-          </Text>
-        </View>
-
-        <View style={{ height: 40 }} />
-        
-        <ClinicInfoEditModal
-          editingItem={editingItem}
-          isModalVisible={isModalVisible}
-          setIsModalVisible={setIsModalVisible}
-          setEditingItem={setEditingItem}
-          handleSaveClinicInfo={handleSaveClinicInfo}
-        />
-        
-        <AnnouncementEditModal 
-          editingAnnouncement={editingAnnouncement}
-          isModalVisible={isAnnouncementEditModalVisible}
-          setIsModalVisible={setIsAnnouncementEditModalVisible}
-          setEditingAnnouncement={setEditingAnnouncement}
-          handleSaveAnnouncement={handleSaveAnnouncement}
-        />
-
-        {/* --- Notifications Modal --- */}
-        <Modal
-          visible={isNotificationModalVisible}
-          animationType="slide"
-          transparent={true}
-          onRequestClose={() => setIsNotificationModalVisible(false)}
-        >
-          <View style={styles.centeredView}>
-            <View style={[styles.modalView, { maxHeight: '70%', padding: 0 }]}>
-              <View style={styles.notificationHeader}>
-                <Text style={styles.notificationTitle}>Notifications</Text>
-                <TouchableOpacity onPress={() => setIsNotificationModalVisible(false)}>
-                  <X size={24} color="#6c757d" />
-                </TouchableOpacity>
-              </View>
+          {/* ------------------------------- */}
+          
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <Text style={styles.loadingText}>Loading announcements...</Text>
+            </View>
+          ) : latestAnnouncement ? (
+            <View style={styles.section}>
+              {renderAnnouncementCard(latestAnnouncement, true)}
               
-              {notificationsLoading && notifications.length === 0 ? (
-                <ActivityIndicator size="large" color="#0745a7" style={{marginTop: 20, marginBottom: 20}} />
-              ) : (
-                <FlatList
-                  data={notifications}
-                  keyExtractor={(item) => item.id}
-                  contentContainerStyle={{ padding: 15 }}
-                  refreshControl={
-                    <RefreshControl 
-                      refreshing={notificationsLoading} 
-                      onRefresh={() => {
-                        setNotificationsLoading(false);
-                      }} 
-                      colors={['#0745a7']} 
-                    />
-                  }
-                  ListEmptyComponent={
-                    <View style={{ alignItems: 'center', padding: 20 }}>
-                      <Text style={{ color: '#6c757d' }}>No new notifications.</Text>
-                    </View>
-                  }
-                  renderItem={({ item }) => {
-                    const isRead = readNotificationIds.includes(item.id);
-                    
-                    return (
-                      <TouchableOpacity 
-                        style={[
-                          styles.notificationItem, 
-                          { backgroundColor: isRead ? 'transparent' : '#f0f7ff' } 
-                        ]} 
-                        onPress={() => handleNotificationClick(item)}
-                      >
-                        <View style={[styles.notificationIconBox, { 
-                          backgroundColor: 
-                            item.type === 'announcement' ? '#fff3cd' : 
-                            item.type === 'clinic_info' ? '#e2e3e5' : 
-                            '#e9f3ff' 
-                        }]}>
-                          {item.type === 'announcement' ? (
-                            <Megaphone size={20} color="#856404" />
-                          ) : item.type === 'clinic_info' ? (
-                            <Info size={20} color="#383d41" />
-                          ) : item.type === 'ordinance' ? (
-                            <FileText size={20} color="#0745a7" />
-                          ) : (
-                            <BookOpen size={20} color="#0745a7" />
-                          )}
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'}}>
-                            <Text style={styles.notificationType}>
-                              {item.type === 'announcement' ? 'NEW ANNOUNCEMENT' : 
-                               item.type === 'clinic_info' ? 'NEW CLINIC INFO' :
-                               item.type === 'ordinance' ? 'NEW ORDINANCE' :
-                               'NEW MODULE'}
-                            </Text>
-                            {!isRead && (
-                              <View style={styles.unreadDot} />
-                            )}
-                          </View>
-                          
-                          <Text style={[
-                            styles.notificationItemTitle, 
-                            { fontWeight: isRead ? '600' : '800' } 
-                          ]}>
-                            {item.title}
-                          </Text>
-                          
-                          <Text style={styles.notificationDate}>{item.displayDate}</Text>
-                          <Text style={styles.notificationItemContent} numberOfLines={2}>{item.content}</Text>
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  }}
-                />
+              {previousAnnouncements.length > 0 && (
+                <TouchableOpacity onPress={() => setShowAllAnnouncements(true)} style={styles.viewAllButton}>
+                  <Text style={styles.viewAllButtonText}>View All Announcements ({previousAnnouncements.length})</Text>
+                </TouchableOpacity>
               )}
             </View>
+          ) : (
+            <View style={styles.emptyContainer}>
+              <Megaphone size={40} color="#6c757d" />
+              <Text style={styles.emptyText}>No Announcements Yet</Text>
+              <Text style={styles.emptySubtext}>Check back later for updates</Text>
+            </View>
+          )}
+          
+          <View style={styles.sectionHeader}>
+            <AlertCircle size={24} color="#dc3545" />
+            <Text style={styles.sectionTitle}>Clinic Information</Text>
           </View>
-        </Modal>
+          
+          {clinicInfoState.length === 0 ? (
+            <View style={styles.loadingContainer}>
+              <Text style={styles.loadingText}>Loading clinic info...</Text>
+            </View>
+          ) : (
+            <View style={styles.carouselContainer}>
+              <FlatList
+                ref={flatListRef}
+                data={clinicInfoState}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                onScroll={handleScroll}
+                onMomentumScrollEnd={handleMomentumScrollEnd}
+                scrollEventThrottle={16}
+                snapToInterval={CAROUSEL_ITEM_WIDTH}
+                decelerationRate="fast"
+                contentContainerStyle={styles.carouselContent}
+                keyExtractor={(item) => item.id}
+                renderItem={({ item }) => (
+                  <View style={styles.carouselItem}>
+                    {renderClinicInfoCard(item)}
+                  </View>
+                )}
+                getItemLayout={(data, index) => ({
+                  length: CAROUSEL_ITEM_WIDTH,
+                  offset: CAROUSEL_ITEM_WIDTH * index,
+                  index,
+                })}
+              />
+            </View>
+          )}
+          
+          {clinicInfoState.length > 1 && (
+            <View style={styles.pagination}>
+              {clinicInfoState.map((_, index) => (
+                <View 
+                  key={index} 
+                  style={[
+                    styles.paginationDot, 
+                    index === currentIndex && styles.paginationDotActive
+                  ]} 
+                />
+              ))}
+            </View>
+          )}
 
-      </View>
-    </ScrollView>
+          <View style={styles.sectionHeader}>
+            <BookOpen size={24} color="#0745a7" />
+            <Text style={styles.sectionTitle}>Educational Resources</Text>
+          </View>
+
+          <View style={styles.introCard}>
+            <Text style={styles.infoText}>
+              Explore our resources on Animal Health and City Ordinances to help you care for your pets responsibly and stay compliant with local laws.
+            </Text>
+          </View>
+
+          {categories.map((cat) => {
+            const CategoryIcon = cat.icon;
+            return (
+              <TouchableOpacity
+                key={cat.id}
+                style={styles.categoryCard}
+                onPress={() => handleCategoryPress(cat.id)}
+              >
+                <View style={[styles.categoryIconContainer, { backgroundColor: cat.color }]}>
+                  <CategoryIcon size={30} color="#ffffff" />
+                </View>
+                <View style={styles.categoryInfo}>
+                  <Text style={styles.categoryTitle}>{cat.title}</Text>
+                  <Text style={styles.categoryDescription} numberOfLines={2}>
+                    {cat.description}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+          
+          
+          
+          <View style={styles.aboutSection}>
+            <Text style={styles.aboutTitle}>About VetAssist Biñan</Text>
+            <Text style={styles.aboutText}>
+              This application is developed to help pet owners in Biñan City stay updated on city announcements, clinic schedules, pet health tips, and local ordinances related to pet ownership and animal welfare.
+            </Text>
+          </View>
+
+          <View style={{ height: 40 }} />
+        </View>
+      </ScrollView>
+      
+      {/* --- MODALS (Placed outside ScrollView context) --- */}
+      <ClinicInfoEditModal
+        editingItem={editingItem}
+        isModalVisible={isModalVisible}
+        setIsModalVisible={setIsModalVisible}
+        setEditingItem={setEditingItem}
+        handleSaveClinicInfo={handleSaveClinicInfo}
+      />
+      
+      <AnnouncementEditModal 
+        editingAnnouncement={editingAnnouncement}
+        isModalVisible={isAnnouncementEditModalVisible}
+        setIsModalVisible={setIsAnnouncementEditModalVisible}
+        setEditingAnnouncement={setEditingAnnouncement}
+        handleSaveAnnouncement={handleSaveAnnouncement}
+      />
+
+      {/* --- Notifications Modal --- */}
+      <Modal
+        visible={isNotificationModalVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setIsNotificationModalVisible(false)}
+      >
+        <View style={styles.centeredView}>
+          <View style={[styles.modalView, { maxHeight: '70%', padding: 0 }]}>
+            <View style={styles.notificationHeader}>
+              <Text style={styles.notificationTitle}>Notifications</Text>
+              <TouchableOpacity onPress={() => setIsNotificationModalVisible(false)}>
+                <X size={24} color="#6c757d" />
+              </TouchableOpacity>
+            </View>
+            
+            {notificationsLoading && notifications.length === 0 ? (
+              <ActivityIndicator size="large" color="#0745a7" style={{marginTop: 20, marginBottom: 20}} />
+            ) : (
+              <FlatList
+                data={notifications}
+                keyExtractor={(item) => item.id}
+                contentContainerStyle={{ padding: 15 }}
+                refreshControl={
+                  <RefreshControl 
+                    refreshing={notificationsLoading} 
+                    onRefresh={() => {
+                      setNotificationsLoading(false);
+                    }} 
+                    colors={['#0745a7']} 
+                  />
+                }
+                ListEmptyComponent={
+                  <View style={{ alignItems: 'center', padding: 20 }}>
+                    <Text style={{ color: '#6c757d' }}>No new notifications.</Text>
+                  </View>
+                }
+                renderItem={({ item }) => {
+                  const isRead = readNotificationIds.includes(item.id);
+                  
+                  return (
+                    <TouchableOpacity 
+                      style={[
+                        styles.notificationItem, 
+                        { backgroundColor: isRead ? 'transparent' : '#f0f7ff' } 
+                      ]} 
+                      onPress={() => handleNotificationClick(item)}
+                    >
+                      <View style={[styles.notificationIconBox, { 
+                        backgroundColor: 
+                          item.type === 'announcement' ? '#fff3cd' : 
+                          item.type === 'clinic_info' ? '#e2e3e5' : 
+                          '#e9f3ff' 
+                      }]}>
+                        {item.type === 'announcement' ? (
+                          <Megaphone size={20} color="#856404" />
+                        ) : item.type === 'clinic_info' ? (
+                          <Info size={20} color="#383d41" />
+                        ) : item.type === 'ordinance' ? (
+                          <FileText size={20} color="#0745a7" />
+                        ) : (
+                          <BookOpen size={20} color="#0745a7" />
+                        )}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'}}>
+                          <Text style={styles.notificationType}>
+                            {item.type === 'announcement' ? 'NEW ANNOUNCEMENT' : 
+                             item.type === 'clinic_info' ? 'NEW CLINIC INFO' :
+                             item.type === 'ordinance' ? 'NEW ORDINANCE' :
+                             'NEW MODULE'}
+                          </Text>
+                          {!isRead && (
+                            <View style={styles.unreadDot} />
+                          )}
+                        </View>
+                        
+                        <Text style={[
+                          styles.notificationItemTitle, 
+                          { fontWeight: isRead ? '600' : '800' } 
+                        ]}>
+                          {item.title}
+                        </Text>
+                        
+                        <Text style={styles.notificationDate}>{item.displayDate}</Text>
+                        <Text style={styles.notificationItemContent} numberOfLines={2}>{item.content}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                }}
+              />
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* --- Simple Notification Detail Modal --- */}
+      <SimpleNotificationModal />
+
+    </View>
   );
 }
 
@@ -2696,9 +2804,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 50,
-    paddingBottom: 15,
+    paddingTop: 60, // Increased slightly for status bar
+    paddingBottom: 15, // Increased to accommodate the curve
     backgroundColor: '#0745a7',
+    borderBottomLeftRadius: 30, // The curve
+    borderBottomRightRadius: 30, // The curve
+    shadowColor: '#000', // Optional: adds depth like Profile screen
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 5,
+    elevation: 8,
+    zIndex: 1,
   },
   headerTitle: {
     fontSize: 24,
@@ -2753,10 +2869,10 @@ const styles = StyleSheet.create({
   },
   welcomeName: {
     fontSize: 32,
-    fontWeight: '800', // Extra bold for impact
+    fontWeight: '800', 
     fontFamily: 'serif',
     color: '#212529',
-    marginTop: -5, // Tighten spacing
+    marginTop: -5,
   },
   // -----------------------
   spacer: {
@@ -2864,7 +2980,6 @@ const styles = StyleSheet.create({
     right: 0,
     width: 120,
   },
-
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -3061,6 +3176,13 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 5,
     maxHeight: '80%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 15,
+    width: '100%',
   },
   modalTitle: {
     fontSize: 20,
@@ -3665,9 +3787,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#f1f3f5',
     paddingBottom: 15,
-    paddingHorizontal: 10, // Added horizontal padding for highlight
-    paddingTop: 10, // Added top padding for highlight
-    borderRadius: 8, // Added border radius for highlight
+    paddingHorizontal: 10, 
+    paddingTop: 10, 
+    borderRadius: 8, 
   },
   notificationIconBox: {
     width: 40,
@@ -3685,12 +3807,12 @@ const styles = StyleSheet.create({
   notificationDate: {
     fontSize: 10,
     color: '#adb5bd',
-    marginBottom: 2, // Added margin
+    marginBottom: 2,
   },
   notificationItemTitle: {
     fontSize: 14,
     color: '#212529',
-    marginBottom: 2, // Added margin
+    marginBottom: 2,
   },
   notificationItemContent: {
     fontSize: 12,

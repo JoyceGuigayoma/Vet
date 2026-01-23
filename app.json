@@ -17,7 +17,8 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.vetassistbinan.vetapp",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "This app needs your location to show nearby veterinary clinics on the map."
+        "NSLocationWhenInUseUsageDescription": "This app needs your location to show nearby veterinary clinics on the map.",
+        "ITSAppUsesNonExemptEncryption": false
       },
       "splash": {
         "image": "./assets/images/VetAssistLogo.png",

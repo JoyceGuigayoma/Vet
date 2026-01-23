@@ -1,7 +1,7 @@
-// firebaseConfig.ts
+
 import { initializeApp } from 'firebase/app';
 
-// 👇 Add this line to silence the false error
+
 // @ts-ignore
 import { initializeAuth, getReactNativePersistence } from 'firebase/auth';
 
@@ -17,13 +17,10 @@ const firebaseConfig = {
   appId: "1:1078297471753:android:d8ee03f029e835097741d8",
 };
 
-// Initialize Firebase
+
 const app = initializeApp(firebaseConfig);
 
-// ---------------------------------------------------------
-// ⭐ THE FIX IS HERE
-// We tell Firebase: "Don't use web storage. Use the phone's AsyncStorage."
-// ---------------------------------------------------------
+
 export const auth = initializeAuth(app, {
   persistence: getReactNativePersistence(ReactNativeAsyncStorage)
 });
@@ -33,7 +30,7 @@ export const storage = getStorage(app);
 
 export { app };
 
-// ... (Rest of your interfaces below remain exactly the same)
+
 export type UserRole = 'admin' | 'pet_owner';
 
 export interface UserProfile {
@@ -47,7 +44,7 @@ export interface UserProfile {
   createdAt: Timestamp;        
   updatedAt?: Timestamp;       
 }
-// ... (The rest of your interfaces are fine, no changes needed)
+
 
 export interface Pet {
   id: string;
@@ -93,15 +90,15 @@ export interface Announcement {
 }
 
 export interface ModuleSection {
-  title: string;       // e.g., "Anti-Rabies Vaccination"
-  content: string;     // the details/bullets
+  title: string;       
+  content: string;     
 }
 
 export interface EducationalModule {
   id: string;
   category: 'animal_health';
-  title: string;       // e.g., "Animal Health Control & Management"
-  sections: ModuleSection[];   // NEW: array of sections
+  title: string;       
+  sections: ModuleSection[];   
   image_url?: string;
   video_url?: string;
   order_index: number;

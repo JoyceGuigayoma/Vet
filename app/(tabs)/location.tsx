@@ -28,8 +28,16 @@ const BINAN_COORDS = {
 const MAX_DISTANCE_KM = 10; 
 const windowHeight = Dimensions.get("window").height;
 const HEADER_HEIGHT = windowHeight * 0.45; // Default: 45% of screen height
-// ADDED: Height kapag pinalaki ang map (75% of screen)
-const EXPANDED_HEADER_HEIGHT = windowHeight * 0.75; 
+const EXPANDED_HEADER_HEIGHT = windowHeight * 0.75; // Expanded: 75% of screen height
+
+// =====================
+// GLOBAL CACHE (PERSISTENCE)
+// =====================
+let CACHED_DATA = {
+  clinics: [] as VetClinic[],
+  userLocation: null as LocationCoords | null,
+  hasFetched: false, 
+};
 
 // =====================
 // HELPER: Haversine
@@ -89,14 +97,23 @@ const getLeafletHtml = (
   <style>
     body { margin: 0; padding: 0; }
     #map { width: 100%; height: 100vh; }
+    .user-marker div {
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(33, 150, 243, 0.7); }
+      70% { box-shadow: 0 0 0 10px rgba(33, 150, 243, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(33, 150, 243, 0); }
+    }
   </style>
 </head>
 <body>
   <div id="map"></div>
   <script>
-    var map = L.map('map', { zoomControl: false }).setView([${startLat}, ${startLon}], 14);
+    var map = L.map('map', { zoomControl: false, attributionControl: false }).setView([${startLat}, ${startLon}], 14);
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
       attribution: '© OpenStreetMap contributors'
     }).addTo(map);
 
@@ -114,9 +131,10 @@ const getLeafletHtml = (
       var userIcon = L.divIcon({
         className: 'user-marker',
         html: '<div style="background-color: #2196F3; width: 15px; height: 15px; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 5px rgba(0,0,0,0.5);"></div>',
-        iconSize: [20, 20]
+        iconSize: [20, 20],
+        iconAnchor: [10, 10]
       });
-      L.marker([${userLat}, ${userLon}], {icon: userIcon}).addTo(map).bindPopup("You are here");
+      L.marker([${userLat}, ${userLon}], {icon: userIcon, zIndexOffset: 1000}).addTo(map).bindPopup("You are here");
     }
 
     var clinics = ${JSON.stringify(clinics)};
@@ -124,7 +142,8 @@ const getLeafletHtml = (
     
     clinics.forEach(function(clinic) {
       var marker = L.marker([clinic.lat, clinic.lon], {icon: redIcon}).addTo(map);
-      marker.bindPopup("<b>" + clinic.name + "</b>");
+      var popupContent = '<div style="text-align:center;"><b>' + clinic.name + '</b><br/><span style="font-size:12px;color:#555;">' + clinic.address + '</span></div>';
+      marker.bindPopup(popupContent);
       markers[clinic.id] = marker;
 
       marker.on('click', function() {
@@ -135,7 +154,6 @@ const getLeafletHtml = (
       });
     });
 
-    // LISTENER FOR REACT NATIVE MESSAGES
     document.addEventListener("message", handleMessage);
     window.addEventListener("message", handleMessage);
 
@@ -146,11 +164,12 @@ const getLeafletHtml = (
            var lat = data.lat;
            var lon = data.lon;
            var id = data.id;
-           
-           map.setView([lat, lon], 17, { animate: true });
-           if(markers[id]) {
-             markers[id].openPopup();
-           }
+           map.setView([lat, lon], 16); 
+           if(markers[id]) { markers[id].openPopup(); }
+           setTimeout(function() {
+              map.invalidateSize();
+              map.panTo([lat, lon], { animate: true, duration: 0.5 });
+           }, 500);
         }
       } catch (e) {}
     }
@@ -164,49 +183,38 @@ const getLeafletHtml = (
 // MAIN COMPONENT
 // =====================
 const NearbyVetScreen: React.FC = () => {
-  const [userLocation, setUserLocation] = useState<LocationCoords | null>(null);
-  const [vetClinics, setVetClinics] = useState<VetClinic[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [userLocation, setUserLocation] = useState<LocationCoords | null>(CACHED_DATA.userLocation);
+  const [vetClinics, setVetClinics] = useState<VetClinic[]>(CACHED_DATA.clinics);
+  const [loading, setLoading] = useState(!CACHED_DATA.hasFetched);
   const [selectedClinicId, setSelectedClinicId] = useState<string | null>(null);
-
-  // Status States
-  const [permissionGranted, setPermissionGranted] = useState<boolean>(false);
+  const [permissionGranted, setPermissionGranted] = useState<boolean>(true); 
   const [isOutOfScope, setIsOutOfScope] = useState<boolean>(false);
-
-  // Search State
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchVisible, setIsSearchVisible] = useState(false);
 
   const appState = useRef(AppState.currentState);
-
-  // REFS
   const webViewRef = useRef<WebView>(null);
   const scrollRef = useRef<ScrollView>(null); 
   const searchInputRef = useRef<TextInput>(null);
-
-  // === NEW REF: To store Y positions of each card ===
   const itemsRef = useRef<{ [key: string]: number }>({});
-  
-  // ANIMATION VALUE (Scroll)
   const scrollY = useRef(new Animated.Value(0)).current;
-
-  // === ADDED: Animation Value para sa Map Height ===
   const mapHeightAnim = useRef(new Animated.Value(HEADER_HEIGHT)).current;
 
-  // Initialize
   useEffect(() => {
-    startLocationProcess();
+    if (!CACHED_DATA.hasFetched) {
+      startLocationProcess();
+    }
 
     const subscription = AppState.addEventListener("change", nextAppState => {
       if (appState.current.match(/inactive|background/) && nextAppState === "active") {
-        checkPermissionSilent(); 
+        if (!CACHED_DATA.hasFetched) {
+           checkPermissionSilent(); 
+        }
       }
       appState.current = nextAppState;
     });
 
-    return () => {
-      subscription.remove();
-    };
+    return () => subscription.remove();
   }, []);
 
   const checkPermissionSilent = async () => {
@@ -226,7 +234,6 @@ const NearbyVetScreen: React.FC = () => {
   const checkLocationAndFetch = async () => {
     try {
       let { status } = await Location.getForegroundPermissionsAsync();
-
       if (status !== "granted") {
         const result = await Location.requestForegroundPermissionsAsync();
         status = result.status;
@@ -243,13 +250,7 @@ const NearbyVetScreen: React.FC = () => {
       const userLat = loc.coords.latitude;
       const userLon = loc.coords.longitude;
 
-      // STRICT DISTANCE CHECK
-      const distance = getDistanceFromLatLonInKm(
-        userLat, 
-        userLon, 
-        BINAN_COORDS.latitude, 
-        BINAN_COORDS.longitude
-      );
+      const distance = getDistanceFromLatLonInKm(userLat, userLon, BINAN_COORDS.latitude, BINAN_COORDS.longitude);
 
       if (distance > MAX_DISTANCE_KM) {
         setIsOutOfScope(true);
@@ -260,17 +261,19 @@ const NearbyVetScreen: React.FC = () => {
       }
 
       setIsOutOfScope(false);
-      setUserLocation({ latitude: userLat, longitude: userLon });
-      await fetchNearbyVetClinics();
+      const location = { latitude: userLat, longitude: userLon };
+      setUserLocation(location);
+      CACHED_DATA.userLocation = location;
+
+      await fetchNearbyVetClinics(userLat, userLon);
 
     } catch (error) {
-      console.log("Error getting location:", error);
       Alert.alert("Error", "Unable to detect location. Please enable GPS.");
       setLoading(false);
     }
   };
 
-  const fetchNearbyVetClinics = async () => {
+  const fetchNearbyVetClinics = async (uLat: number, uLon: number) => {
     try {
       const latitude = BINAN_COORDS.latitude;
       const longitude = BINAN_COORDS.longitude;
@@ -287,12 +290,10 @@ const NearbyVetScreen: React.FC = () => {
 
       const endpoints = [
         "https://overpass-api.de/api/interpreter",
-        "https://lz4.overpass-api.de/api/interpreter",
-        "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
+        "https://lz4.overpass-api.de/api/interpreter"
       ];
 
       let rawData = null;
-
       for (const endpoint of endpoints) {
         try {
           const response = await fetch(endpoint, {
@@ -313,7 +314,7 @@ const NearbyVetScreen: React.FC = () => {
         return;
       }
 
-      const clinics = rawData.elements.map((el: any) => ({
+      let clinics = rawData.elements.map((el: any) => ({
         id: String(el.id),
         name: el.tags.name || "Unnamed Clinic",
         address: el.tags["addr:full"] || "", 
@@ -322,7 +323,17 @@ const NearbyVetScreen: React.FC = () => {
         phone: el.tags.phone || el.tags['contact:phone'] || el.tags.mobile,
       }));
 
+      // SORT BY DISTANCE
+      clinics.sort((a: VetClinic, b: VetClinic) => {
+        const distA = getDistanceFromLatLonInKm(uLat, uLon, a.lat, a.lon);
+        const distB = getDistanceFromLatLonInKm(uLat, uLon, b.lat, b.lon);
+        return distA - distB;
+      });
+
       setVetClinics(clinics);
+      CACHED_DATA.clinics = clinics;
+      CACHED_DATA.hasFetched = true;
+
     } catch (error) {
       Alert.alert("Error", "Could not fetch nearby clinics.");
     } finally {
@@ -341,64 +352,38 @@ const NearbyVetScreen: React.FC = () => {
 
   const handleWebViewMessage = (event: any) => {
     try {
-      if (!event.nativeEvent.data) return;
-      const dataString = event.nativeEvent.data;
-      if (dataString.startsWith('{')) {
-        const data = JSON.parse(dataString);
-        
-        if (data.type === 'markerPress') {
-          // 1. Highlight the card
-          setSelectedClinicId(data.id);
-          
-          // 2. Scroll to the specific card
-          const yOffset = itemsRef.current[data.id];
-          if (yOffset !== undefined && scrollRef.current) {
-            scrollRef.current.scrollTo({ y: yOffset, animated: true });
-          }
+      const data = JSON.parse(event.nativeEvent.data);
+      if (data.type === 'markerPress') {
+        setSelectedClinicId(data.id);
+        const yOffset = itemsRef.current[data.id];
+        if (yOffset !== undefined && scrollRef.current) {
+          scrollRef.current.scrollTo({ y: yOffset, animated: true });
         }
       }
     } catch (e) {}
   };
 
-  // === HELPER: ANIMATE MAP HEIGHT ===
   const animateMapHeight = (toValue: number) => {
     Animated.timing(mapHeightAnim, {
       toValue,
-      duration: 400, // Smooth transition duration
-      useNativeDriver: false, // Required false for layout property animation
+      duration: 400, 
+      useNativeDriver: false,
     }).start();
   };
 
-  // === ON CARD CLICK (Focus & Expand Logic) ===
   const onCardPress = (clinic: VetClinic) => {
     setSelectedClinicId(clinic.id);
-    
-    // 1. Scroll List to Top
-    if (scrollRef.current) {
-        scrollRef.current.scrollTo({ y: 0, animated: true });
-    }
-
-    // 2. Focus Map on Clinic
+    if (scrollRef.current) scrollRef.current.scrollTo({ y: 0, animated: true });
     if (webViewRef.current) {
-      const message = JSON.stringify({
-        type: 'focus',
-        lat: clinic.lat,
-        lon: clinic.lon,
-        id: clinic.id
-      });
-      webViewRef.current.postMessage(message);
+      webViewRef.current.postMessage(JSON.stringify({
+        type: 'focus', lat: clinic.lat, lon: clinic.lon, id: clinic.id
+      }));
     }
-
-    // 3. ADDED: Expand the Map to show more area
     animateMapHeight(EXPANDED_HEADER_HEIGHT);
   };
 
   const toggleSearch = () => {
-    // If opening search, reset map to normal size so keyboard fits
-    if (!isSearchVisible) {
-        animateMapHeight(HEADER_HEIGHT);
-    }
-
+    if (!isSearchVisible) animateMapHeight(HEADER_HEIGHT);
     if (isSearchVisible) {
       setSearchQuery('');
       setIsSearchVisible(false);
@@ -409,29 +394,16 @@ const NearbyVetScreen: React.FC = () => {
     }
   };
 
-  const getFilteredClinics = () => {
-    if (!searchQuery) return vetClinics;
-    const lowerCaseQuery = searchQuery.toLowerCase();
-    return vetClinics.filter(c => 
-      c.name.toLowerCase().includes(lowerCaseQuery) || 
-      (c.address && c.address.toLowerCase().includes(lowerCaseQuery))
-    );
-  };
+  const filteredClinics = searchQuery 
+    ? vetClinics.filter(c => c.name.toLowerCase().includes(searchQuery.toLowerCase()) || (c.address && c.address.toLowerCase().includes(searchQuery.toLowerCase())))
+    : vetClinics;
 
-  const filteredClinics = getFilteredClinics();
-
-  // =====================
-  // RENDER UI
-  // =====================
-
-  if (!loading && !permissionGranted) {
+  if (!loading && !permissionGranted && !CACHED_DATA.hasFetched) {
     return (
       <View style={styles.errorContainer}>
         <Lock size={60} color="#0745a7" />
         <Text style={styles.errorTitle}>Location Access Required</Text>
-        <Text style={styles.errorText}>
-            We need your location to show nearby clinics.
-        </Text>
+        <Text style={styles.errorText}>We need your location to show nearby clinics.</Text>
         <TouchableOpacity style={styles.retryButton} onPress={startLocationProcess}>
           <Text style={styles.retryButtonText}>Grant Permission</Text>
         </TouchableOpacity>
@@ -439,14 +411,12 @@ const NearbyVetScreen: React.FC = () => {
     );
   }
 
-  if (!loading && isOutOfScope) {
+  if (!loading && isOutOfScope && !CACHED_DATA.hasFetched) {
     return (
       <View style={styles.errorContainer}>
         <MapPinOff size={60} color="#d9534f" />
         <Text style={styles.errorTitle}>Location Out of Scope</Text>
-        <Text style={styles.errorText}>
-          You are outside the service area (Biñan City).
-        </Text>
+        <Text style={styles.errorText}>You are outside the service area (Biñan City).</Text>
         <TouchableOpacity style={styles.retryButton} onPress={startLocationProcess}>
           <Text style={styles.retryButtonText}>Check Location Again</Text>
         </TouchableOpacity>
@@ -465,7 +435,6 @@ const NearbyVetScreen: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      {/* HEADER BAR */}
       <View style={styles.headerContainer}>
         <View style={styles.headerContent}>
           {isSearchVisible ? (
@@ -478,9 +447,7 @@ const NearbyVetScreen: React.FC = () => {
                 value={searchQuery}
                 onChangeText={setSearchQuery}
               />
-              <TouchableOpacity onPress={toggleSearch} style={styles.searchIconRight}>
-                <X color="#ffffff" size={24} />
-              </TouchableOpacity>
+              <TouchableOpacity onPress={toggleSearch} style={styles.searchIconRight}><X color="#ffffff" size={24} /></TouchableOpacity>
             </View>
           ) : (
             <>
@@ -488,87 +455,63 @@ const NearbyVetScreen: React.FC = () => {
                 <Text style={styles.header}>Nearby Veterinary Clinics</Text>
                 <Text style={styles.headerSubtitle}>Find trusted vets in Biñan</Text>
               </View>
-              <TouchableOpacity onPress={toggleSearch} style={styles.searchIcon}>
-                <Search color="#ffffff" size={24} />
-              </TouchableOpacity>
+              <TouchableOpacity onPress={toggleSearch} style={styles.searchIcon}><Search color="#ffffff" size={24} /></TouchableOpacity>
             </>
           )}
         </View>
       </View>
 
-      {/* MAP AREA (UPDATED: Animated View) */}
       <Animated.View style={[styles.mapContainer, { height: mapHeightAnim }]}>
         <WebView
           ref={webViewRef}
           originWhitelist={['*']}
-          source={{ html: getLeafletHtml(
-            userLocation ? userLocation.latitude : null, 
-            userLocation ? userLocation.longitude : null, 
-            filteredClinics
-          )}}
+          source={{ html: getLeafletHtml(userLocation?.latitude || null, userLocation?.longitude || null, filteredClinics)}}
           onMessage={handleWebViewMessage}
           style={{ flex: 1 }}
-          javaScriptEnabled={true}
-          domStorageEnabled={true}
         />
       </Animated.View>
 
-      {/* LIST AREA (UPDATED: Animated Margin) */}
       <Animated.ScrollView 
         ref={scrollRef} 
-        // UPDATED: Use dynamic marginTop based on map height
         style={[styles.listContainer, { marginTop: mapHeightAnim }]} 
         contentContainerStyle={{ paddingBottom: 80, paddingTop: 10 }}
-        scrollEventThrottle={16}
-        // ADDED: Shrink map back to normal when user starts dragging/scrolling the list
         onScrollBeginDrag={() => animateMapHeight(HEADER_HEIGHT)}
-        onScroll={Animated.event(
-            [{ nativeEvent: { contentOffset: { y: scrollY } } }],
-            { useNativeDriver: false } // Changed to false for non-layout animation safety (though scrollY is usually true, we mixed usage)
-        )}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: false })}
       >
         {filteredClinics.length === 0 ? (
-           <Text style={styles.noData}>
-             {searchQuery ? "No clinics match your search." : "No clinics found in Biñan area."}
-           </Text>
+           <Text style={styles.noData}>{searchQuery ? "No clinics match your search." : "No clinics found in Biñan area."}</Text>
         ) : (
-          filteredClinics.map((clinic) => (
-            <View 
-              key={clinic.id} 
-              onLayout={(event) => {
-                const layout = event.nativeEvent.layout;
-                itemsRef.current[clinic.id] = layout.y; 
-              }}
-              style={[
-                styles.card,
-                selectedClinicId === clinic.id && styles.selectedCard
-              ]}
-            >
-              {/* Click Card to Focus on Map */}
-              <TouchableOpacity 
-                activeOpacity={0.7}
-                onPress={() => onCardPress(clinic)}
+          filteredClinics.map((clinic) => {
+            const distance = userLocation 
+              ? getDistanceFromLatLonInKm(userLocation.latitude, userLocation.longitude, clinic.lat, clinic.lon).toFixed(1) 
+              : null;
+
+            return (
+              <View 
+                key={clinic.id} 
+                onLayout={(e) => { itemsRef.current[clinic.id] = e.nativeEvent.layout.y; }}
+                style={[styles.card, selectedClinicId === clinic.id && styles.selectedCard]}
               >
-                <Text style={styles.clinicName}>{clinic.name}</Text>
-                {clinic.address ? (
-                    <Text style={styles.clinicAddress}>{clinic.address}</Text>
-                ) : null}
-              </TouchableOpacity>
-              
-              <View style={styles.buttonContainer}>
-                <TouchableOpacity style={styles.mapButton} onPress={() => openMapExternal(clinic.lat, clinic.lon)}>
-                  <Map color="#fff" size={16} />
-                  <Text style={styles.mapButtonText}>Directions</Text>
+                <TouchableOpacity activeOpacity={0.7} onPress={() => onCardPress(clinic)}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <Text style={[styles.clinicName, { flex: 1 }]}>{clinic.name}</Text>
+                    {distance && <Text style={styles.distanceText}>{distance} km away</Text>}
+                  </View>
+                  {clinic.address ? <Text style={styles.clinicAddress}>{clinic.address}</Text> : null}
                 </TouchableOpacity>
-                {clinic.phone && (
-                  <TouchableOpacity style={[styles.mapButton, styles.callButton]} onPress={() => callClinic(clinic.phone!)}>
-                    <Phone color="#fff" size={16} />
-                    <Text style={styles.mapButtonText}>Call</Text>
+                <View style={styles.buttonContainer}>
+                  <TouchableOpacity style={styles.mapButton} onPress={() => openMapExternal(clinic.lat, clinic.lon)}>
+                    <Map color="#fff" size={16} /><Text style={styles.mapButtonText}>Open Maps</Text>
                   </TouchableOpacity>
-                )}
+                  {clinic.phone && (
+                    <TouchableOpacity style={[styles.mapButton, styles.callButton]} onPress={() => callClinic(clinic.phone!)}>
+                      <Phone color="#fff" size={16} /><Text style={styles.mapButtonText}>Call</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
               </View>
-            </View>
-          ))
+            );
+          })
         )}
       </Animated.ScrollView>
     </View>
@@ -577,25 +520,9 @@ const NearbyVetScreen: React.FC = () => {
 
 export default NearbyVetScreen;
 
-// =====================
-// STYLES
-// =====================
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f2f2f2" },
-  
-  // Header
-  headerContainer: { 
-    position: 'absolute', 
-    top: 0, 
-    left: 0, 
-    right: 0, 
-    backgroundColor: "#0745a7", 
-    paddingTop: 50, 
-    paddingBottom: 15, 
-    paddingHorizontal: 20, 
-    zIndex: 100, 
-    elevation: 5
-  },
+  headerContainer: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: "#0745a7", paddingTop: 60, paddingBottom: 15, paddingHorizontal: 20, zIndex: 100, borderBottomLeftRadius: 30, borderBottomRightRadius: 30, elevation: 8 },
   headerContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   headerTitles: { flexShrink: 1, marginRight: 10 },
   header: { fontSize: 22, fontWeight: "bold", color: "#ffffff" },
@@ -604,51 +531,17 @@ const styles = StyleSheet.create({
   searchIconRight: { padding: 5, marginLeft: 10 },
   searchBarWrapper: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 8, height: 40, paddingHorizontal: 10 },
   searchInput: { flex: 1, color: '#ffffff', fontSize: 16 },
-
-  // Map
-  mapContainer: {
-    position: 'absolute',
-    top: 0, 
-    left: 0,
-    right: 0,
-    // Note: Height is now handled by inline Animation style
-    backgroundColor: '#ddd',
-    zIndex: 0, 
-  },
-
-  // List
-  listContainer: { 
-    flex: 1, 
-    // Note: marginTop is now handled by inline Animation style
-    zIndex: 10, 
-  },
-  
-  // Cards
-  card: { 
-    backgroundColor: "#fff", 
-    padding: 15, 
-    borderRadius: 12, 
-    marginBottom: 12, 
-    marginHorizontal: 15,
-    elevation: 3, 
-    shadowColor: "#000", 
-    shadowOffset: { width: 0, height: 2 }, 
-    shadowOpacity: 0.1, 
-    shadowRadius: 3 
-  },
-  selectedCard: { 
-    backgroundColor: "#f0f4ff", 
-    borderColor: "#0745a7", 
-    borderWidth: 1.5 
-  },
+  mapContainer: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: '#ddd', zIndex: 0 },
+  listContainer: { flex: 1, zIndex: 10 },
+  card: { backgroundColor: "#fff", padding: 15, borderRadius: 12, marginBottom: 12, marginHorizontal: 15, elevation: 3 },
+  selectedCard: { backgroundColor: "#f0f4ff", borderColor: "#0745a7", borderWidth: 1.5 },
   clinicName: { fontSize: 17, fontWeight: "700", color: "#0745a7", marginBottom: 4 }, 
+  distanceText: { fontSize: 12, color: '#0745a7', fontWeight: 'bold', marginLeft: 10 },
   clinicAddress: { fontSize: 13, color: "#555", marginBottom: 12 },
   buttonContainer: { flexDirection: "row", gap: 10 },
-  mapButton: { flexDirection: "row", alignItems: "center", backgroundColor: "#0745a7", paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8 },
+  mapButton: { flexDirection: "row", alignItems: 'center', backgroundColor: "#0745a7", paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8 },
   callButton: { backgroundColor: "#00a300" },
   mapButtonText: { color: "#fff", marginLeft: 5, fontSize: 13, fontWeight: "600" },
-  
-  // Status Views
   loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
   loadingText: { marginTop: 10, color: "#555" },
   noData: { textAlign: "center", marginTop: 40, color: '#777' },

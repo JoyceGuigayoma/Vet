@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TextInput, TouchableOpacity, Alert, ActivityIndicator, Image, StyleSheet } from 'react-native';
-// Ensure these imports are correct for your Firebase and Auth setup
 import { db } from '@/lib/firebaseConfig'; 
 import { useAuth } from '@/contexts/AuthContext'; 
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
@@ -16,7 +15,7 @@ const GEMINI_API_KEY = Constants.manifest?.extra?.GEMINI_API_KEY
 
 // Cloudinary setup
 const CLOUDINARY_URL = 'https://api.cloudinary.com/v1_1/dlfydjylm/image/upload';
-const UPLOAD_PRESET = 'vetassist_upload'; // your unsigned preset
+const UPLOAD_PRESET = 'vetassist_upload'; 
 
 export interface Pet {
   id: string;
@@ -48,7 +47,6 @@ export default function AIScreeningScreen() {
   };
 
   // Removed fetchPets function
-
   const pickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
@@ -75,8 +73,8 @@ export default function AIScreeningScreen() {
   const uploadImageToCloudinary = async (uri: string): Promise<string> => {
     try {
 
-      const fileExtension = uri.split('.').pop(); // Extract file extension
-      const mimeType = fileExtension === 'png' ? 'image/png' : 'image/jpeg'; // Set MIME type based on extension
+      const fileExtension = uri.split('.').pop(); 
+      const mimeType = fileExtension === 'png' ? 'image/png' : 'image/jpeg'; 
 
       const formData = new FormData();
       formData.append('file' as any, { uri, name: `upload_${Date.now()}.${fileExtension}`, type: mimeType } as any);
@@ -112,7 +110,7 @@ export default function AIScreeningScreen() {
       let imageUrl: string | null = null;
       let base64Image: string | null = null;
 
-      // ✅ Upload image if available
+      // Upload image 
       if (imageUri) {
         imageUrl = await uploadImageToCloudinary(imageUri);
 
@@ -134,11 +132,10 @@ export default function AIScreeningScreen() {
         base64Image = await base64Promise;
       }
 
-      // ✅ Gemini AI setup
+      //Gemini AI setup
       const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
       const model = genAI.getGenerativeModel({ model: 'models/gemini-2.5-flash' });
 
-      // ✅ Construct content parts with **new image validation instruction**
       const parts: any[] = [
         {
           text: `You are a veterinary AI assistant for the VetAssist app.
@@ -163,8 +160,6 @@ Always include this disclaimer at the end:
       ];
 
       if (base64Image) {
-        // We use 'image/jpeg' as a sensible default, though ideally we should use the actual MIME type
-        // from the ImagePicker result if possible, but 'image/jpeg' is safer for general use here.
         const mimeType = imageUri?.endsWith('.png') ? 'image/png' : 'image/jpeg';
         parts.push({
           inlineData: {
@@ -174,18 +169,16 @@ Always include this disclaimer at the end:
         } as any); 
       }
 
-      // ✅ Generate AI response
+      //Generate AI response
       const resultAI = await model.generateContent(parts);
       const aiText = resultAI.response.text();
 
-      // The previous logic for image analysis is removed as the new prompt handles the non-pet check
-      // const imageAnalysis = imageUri ? '' : '';
-      const aiResponse = aiText; // Direct use of AI text
+      const aiResponse = aiText; 
 
-      // ✅ Log to Firestore
+      //Log to Firestore
       await addDoc(collection(db, 'ai_screening_logs'), {
         user_id: user.uid,
-        pet_id: null, // Removed selectedPet, sending null
+        pet_id: null, 
         input_type: imageUri && description.trim()
           ? 'text_and_image'
           : imageUri
@@ -197,12 +190,11 @@ Always include this disclaimer at the end:
         created_at: serverTimestamp(),
       });
 
-      // ✅ Show AI result in UI
+      //Show AI result in UI
       setUploadedImageUrl(imageUrl);
       setResult(aiResponse);
     } catch (error: any) {
       console.error('Gemini AI error:', error);
-      // REPLACED: Specific network error alert instead of generic error
       Alert.alert(
         "Connection Issue",
         "We couldn't analyze the symptoms due to a weak internet connection or server timeout. Please check your network and try again.",
@@ -215,7 +207,6 @@ Always include this disclaimer at the end:
 
   const handleReset = () => {
     setDescription('');
-    // Removed setSelectedPet(null);
     setResult(null);
     setImageUri(null);
     setUploadedImageUrl(null);
@@ -386,7 +377,20 @@ Always include this disclaimer at the end:
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f8f9fa' },
-  header: { backgroundColor: '#0745a7', padding: 20, paddingTop: 60 },
+  header: { 
+    backgroundColor: '#0745a7', 
+    paddingTop: 60, 
+    paddingBottom: 15, 
+    paddingHorizontal: 20, 
+    borderBottomLeftRadius: 30,
+    borderBottomRightRadius: 30,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 5,
+    elevation: 8,
+    zIndex: 1
+  },
   headerTitle: { fontSize: 24, fontWeight: 'bold', color: '#ffffff' },
   headerSubtitle: { fontSize: 14, color: '#e8f5e8', marginTop: 4 },
   warningCard: { backgroundColor: '#fff3cd', borderRadius: 12, padding: 16, marginBottom: 20, flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderWidth: 1, borderColor: '#ffc107' },
