@@ -75,7 +75,7 @@
       "typedRoutes": true
     },
     "extra": {
-      "GEMINI_API_KEY": "AIzaSyCEV8kMWfBf436_PTJyLMpPXNWMxWKpODg",
+      "GEMINI_API_KEY": "",
       "router": {},
       "eas": {
         "projectId": "1ac159da-4fd4-495d-8531-3169f1c96018"
