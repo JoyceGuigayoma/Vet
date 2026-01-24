@@ -31,8 +31,8 @@ VetAssist Biñan is a comprehensive mobile application designed for the Biñan C
 
 - **Framework**: React Native with Expo
 - **Navigation**: Expo Router (file-based routing)
-- **Database**: Supabase (PostgreSQL)
-- **Authentication**: Supabase Auth
+- **Database**: Firebase 
+- **Authentication**: Firebase 
 - **Language**: TypeScript
 - **Styling**: React Native StyleSheet
 
@@ -46,7 +46,6 @@ The application uses Supabase with the following main tables:
 - `announcements`: City veterinary office announcements
 - `educational_modules`: Educational content organized by category
 - `ai_screening_logs`: Logs of AI pre-screening requests
-- `reported_cases`: User-submitted reports about stray animals, etc.
 
 All tables implement Row Level Security (RLS) policies to ensure data privacy and security.
 
@@ -92,12 +91,12 @@ npm run typecheck
   /(tabs)            # Main app tabs
     index.tsx        # Home/Announcements
     my-pets.tsx      # Pet management
-    education.tsx    # Educational modules
+    location.tsx    # Nearby Clinics
     ai-screening.tsx # AI health screening
     profile.tsx      # User profile & admin tools
 /components          # Reusable components
 /contexts           # React contexts (AuthContext)
-/lib                # Supabase client and types
+/lib                # Firebase client and types
 /hooks              # Custom React hooks
 ```
 
