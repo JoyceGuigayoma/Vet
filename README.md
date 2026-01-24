@@ -15,8 +15,7 @@ VetAssist Biñan is a comprehensive mobile application designed for the Biñan C
 - **Pet Management**: Record and manage pet profiles including name, breed, age, and vaccination history
 - **Educational Modules**: Access organized educational content in three categories:
   - Animal Health: Common symptoms, conditions, and proper care
-  - Meat Control: Meat inspection, quality assurance, and food safety
-  - Pounding: Stray animal rescue, lost pet reporting, and shelter information
+  - City Ordinance: Rules and Regulations in Biñan City
 - **AI Pre-Screening Tool**: Analyze pet symptoms and receive educational health suggestions (not for diagnosis)
 - **Profile Management**: Update personal information and view account details
 
